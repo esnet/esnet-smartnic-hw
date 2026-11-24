@@ -79,9 +79,13 @@ def reset_cmac(dev, port):
 
 #---------------------------------------------------------------------------------------------------
 def reset_dcmac0(dev):
+    dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x1
+
+#---------------------------------------------------------------------------------------------------
+def dcmac0_loopback_config(dev):
     dev.bar2.dcmac0.mac.glbl.global_mode=0x01550022
 
-    # set data rate.
+    # Set data rate.
     dev.bar2.dcmac0.mac.ch0.tx_mode_reg=0x0008_0215
     dev.bar2.dcmac0.mac.ch0.rx_mode_reg=0x0008_1a01
     dev.bar2.dcmac0.mac.ch2.tx_mode_reg=0x0008_0215
@@ -90,155 +94,27 @@ def reset_dcmac0(dev):
     # Loopback modes.  0x0: Disabled. 0x1: Nearend PCS. 0x2: Nearend PMA.
     dev.bar2.dcmac0.regs.dcmac_gt_loopback_ctrl.gt_loopback=0x2
 
+    # Deassert reset.  Wait for alignment.
+    dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x0
     for i in range(10):
-        dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x1  # assert reset.
-        time.sleep(0.1)
+        time.sleep(0.5)
 
-        dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x0  # deassert reset.
-        time.sleep(0.1)
-
-        dev.bar2.dcmac0.mac.ch0.port_tick_reg_rx=0x0000_0001 # latch all
-        dev.bar2.dcmac0.mac.ch0.port_tick_reg_tx=0x0000_0001
-        dev.bar2.dcmac0.mac.ch2.port_tick_reg_rx=0x0000_0001
-        dev.bar2.dcmac0.mac.ch2.port_tick_reg_tx=0x0000_0001
-
-        dev.bar2.dcmac0.mac.ch0.stat_port_rx_phy_status_reg=0xFFFF_FFFF
-        dev.bar2.dcmac0.mac.ch1.stat_port_rx_phy_status_reg=0xFFFF_FFFF
+        dev.bar2.dcmac0.mac.ch0.stat_port_rx_phy_status_reg=0xffff_ffff
+        dev.bar2.dcmac0.mac.ch1.stat_port_rx_phy_status_reg=0xffff_ffff
 
         retry = False
         rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch0.stat_port_rx_phy_status_reg")
-        retry = retry or rd_value != 0x00000005
+        retry = retry or rd_value != 0x5
         rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch1.stat_port_rx_phy_status_reg")
-        retry = retry or rd_value != 0x00000005
+        retry = retry or rd_value != 0x5
 
         if retry:
-            print(f"Retrying GT reset: Iteration {i}.")
+            print(f"Polling for alignment: Iteration {i}.")
         else:
             print("GT reset Done and DCMAC Aligned!")
             break
 
-#---------------------------------------------------------------------------------------------------
-def reset_dcmac2(dev):
-    dev.bar2.dcmac0.mac.glbl.global_control_reg_rx=0xffff_ffff # assert all resets
-
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_rx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_rx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_rx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_rx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_rx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_rx=0xffff_ffff
-
-    dev.bar2.dcmac0.mac.glbl.global_control_reg_tx=0xffff_ffff
-
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_tx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_tx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_tx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_tx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_tx=0xffff_ffff
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_tx=0xffff_ffff
-
-    dev.bar2.dcmac0.mac.ch0.channel_control_reg_rx=0x0000_0001 # client reset flush
-    dev.bar2.dcmac0.mac.ch0.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_tx=0x0000_0003
-
-    dev.bar2.dcmac0.mac.ch1.channel_control_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch1.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_tx=0x0000_0003
-
-    dev.bar2.dcmac0.mac.ch2.channel_control_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch2.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_tx=0x0000_0003
-
-    dev.bar2.dcmac0.mac.ch3.channel_control_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch3.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_tx=0x0000_0003
-
-    dev.bar2.dcmac0.mac.ch4.channel_control_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch4.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_tx=0x0000_0003
-
-    dev.bar2.dcmac0.mac.ch5.channel_control_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch5.channel_control_reg_tx=0x0000_0001
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_rx=0x0000_0003
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_tx=0x0000_0003
-
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch0.tx_mode_reg=0x0008_0215 # set data rate
-    dev.bar2.dcmac0.mac.ch0.rx_mode_reg=0x0008_1a01
-    dev.bar2.dcmac0.mac.ch2.tx_mode_reg=0x0008_0215
-    dev.bar2.dcmac0.mac.ch2.rx_mode_reg=0x0008_1a01
-
-    dev.bar2.dcmac0.mac.glbl.global_control_reg_rx=0x0000_0000 # release all resets
-
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_rx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.glbl.global_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_tx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_tx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_tx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_tx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_tx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_rx=0x0000_0000 # client release flush
-    dev.bar2.dcmac0.mac.ch0.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch0.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch0.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch1.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch1.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch1.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch2.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch2.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch2.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch3.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch3.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch3.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch4.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch4.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch4.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch5.port_control_reg_tx=0x0000_0000
-    time.sleep(0.1)
-    dev.bar2.dcmac0.mac.ch5.channel_control_reg_rx=0x0000_0000
-    dev.bar2.dcmac0.mac.ch5.channel_control_reg_tx=0x0000_0000
-
-    dev.bar2.dcmac0.mac.ch0.port_tick_reg_rx=0x0000_0001 # latch all
-    dev.bar2.dcmac0.mac.ch0.port_tick_reg_tx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch2.port_tick_reg_rx=0x0000_0001
-    dev.bar2.dcmac0.mac.ch2.port_tick_reg_tx=0x0000_0001
-
-    time.sleep(0.1)
+    if retry: raise AssertionError(f'DCMAC Alignment Failure!')
 
 #---------------------------------------------------------------------------------------------------
 def p4_bypass_config(dev, enable, port_type):
@@ -262,7 +138,10 @@ def cmac_loopback_config(dev, port, enable, gt=True):
         if (port==1 or port==2):
             dev.bar2.smartnic_regs.switch_config.cmac_1_lpbk_enable=int(enable)
 
-    elif not VERSAL:
+    elif VERSAL:
+        dcmac0_loopback_config(dev)
+
+    else:
         gt_flags = [{'name':'stat_tx_status',      'value':0},
                     {'name':'stat_rx_status',      'value':3},  # stat_rx_aligned=1, stat_rx_status=1.
                     {'name':'stat_rx_bad_code',    'value':0},
