@@ -101,10 +101,6 @@ GT Loop Performance - HdrLen 64 - Both Ports - 1472B Pkts
 
 
 
-
-
-
-
 # Smartnic Loopback Performance Tests
 # i.e. performance tests targets with smartnic cmac loopback enabled (gt=False).
 
@@ -207,4 +203,22 @@ Smartnic Loop Performance - HdrLen 64 - Both Ports - 1472B Pkts
         Performance Test     dev=${dev}    port=${2}    num=${15}     size=${1472}    mpps=${15.2}     gbps=${182122}
     ELSE
         Performance Test     dev=${dev}    port=${2}    num=${15}     size=${1472}    mpps=${14.0}     gbps=${167671}
+    END
+
+
+
+
+# ----------------------------
+# GTM PRBS Tests
+# ----------------------------
+GTM PRBS Test - GTM0
+    Skip If    ${VERSAL}
+    IF    ${VERSAL}
+        GTM PRBS Test    dev=${dev}    inst_name=gtm0    prbs_sel=${5}
+    END
+
+GTM PRBS Test - GTM1
+    Skip If    ${VERSAL}
+    IF    ${VERSAL}
+        GTM PRBS Test    dev=${dev}    inst_name=gtm1    prbs_sel=${5}
     END
