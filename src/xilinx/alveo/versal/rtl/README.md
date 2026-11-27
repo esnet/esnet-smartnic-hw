@@ -101,6 +101,14 @@ VPD formatter recognizes the following records:
 | `0x21` | Board serial number | `SN` |
 
 The cache stores these bytes unchanged; it does not format or trim strings.
+The AMC [card-info publisher](../fw/README.md)
+serializes ASDM's cached identity after board-info collection. It trims trailing
+padding, joins the product name and revision with one space, and publishes PN/SN.
+The generated BSP cache-address definition enables the firmware hook; hardware
+without that peripheral uses no-op publication calls. Protocol checks, bounded
+polling and publication diagnostics keep this path independent of AMC management
+services. A restarting AMC preserves an already-published cache.
+
 
 The OOC build checks synthesis and optimization. Hold closure requires
 placement/routing in the integrated design.

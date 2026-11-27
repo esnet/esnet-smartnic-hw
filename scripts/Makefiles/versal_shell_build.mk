@@ -98,7 +98,15 @@ __VSB_PDI_APP_FILE     := $(COMPONENT_OUT_PATH)/$(TOP)_app.pdi
 __VSB_PDI_NOFPT_FILE   := $(COMPONENT_OUT_PATH)/$(TOP)_nofpt.pdi
 __VSB_UUID_MANIFEST    := $(COMPONENT_OUT_PATH)/pfm_uuid_manifest.dict
 
-$(__VSB_PDI_APP_FILE): $(__VSB_PDI_HW_FILE) $(__VSB_XSA_FILE)
+__VSB_PREPARE_AVED_SCRIPT := $(SMARTNIC_ROOT)/scripts/versal/prepare_aved.py
+__VSB_AVED_PATCH_DIR := $(SMARTNIC_ROOT)/src/xilinx/alveo/versal/fw/patches
+__VSB_AVED_ROOT := $(SMARTNIC_ROOT)/src/xilinx/aved
+__VSB_AVED_INPUTS := $(addprefix $(__VSB_AVED_ROOT)/,$(shell git -C $(__VSB_AVED_ROOT) ls-files \
+    fw/AMC hw/$(AVED_BASE_DESIGN)/build_all.sh hw/$(AVED_BASE_DESIGN)/fpt))
+
+$(__VSB_PDI_APP_FILE): $(__VSB_PDI_HW_FILE) $(__VSB_XSA_FILE) \
+    $(__VSB_BUILD_PDI_SCRIPT) $(__VSB_PREPARE_AVED_SCRIPT) \
+    $(wildcard $(__VSB_AVED_PATCH_DIR)/*) $(__VSB_AVED_INPUTS)
 	@$(__VSB_BUILD_PDI_SCRIPT) \
 	    -p $(abspath $(SMARTNIC_ROOT)) \
 	    -o $(COMPONENT_OUT_PATH) \
