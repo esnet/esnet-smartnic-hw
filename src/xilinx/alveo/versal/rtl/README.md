@@ -34,3 +34,75 @@ function numbers cannot alias PF0 or PF1 through the adapter.
 
 The common Alveo `build/xilinx_alveo_vpd` provides an out-of-context synthesis build
 with 100 MHz storage and 250 MHz configuration clocks.
+
+## Firmware card-info cache
+
+`xilinx_alveo_versal_card_info` accepts a firmware-published byte cache through
+a 32-bit AXI-Lite peripheral and exposes it through
+`pci_vpd_card_info_intf`. All interfaces use the AXI-Lite clock. The OOC
+build constrains that clock to 100 MHz. The register offsets are defined in
+[the register specification](../regio/xilinx_alveo_versal_card_info.yaml).
+The module implements access control and publication directly using the
+generated register-package constants.
+
+| Offset | Register | Access and meaning |
+|--------|----------|--------------------|
+| `0x000` | `identifier` | RO, `0x43494e46` (`CINF`) |
+| `0x004` | `version` | RO, publication protocol version `1` |
+| `0x008` | `capacity` | RO, maximum published length `511` |
+| `0x00c` | `status` | RO, valid/busy/rejected/failed in bits 0/1/2/3 |
+| `0x010` | `length` | RW staging length, 1 through 511 bytes |
+| `0x014` | `command` | WO, low byte `1` publishes; `2` reports terminal failure |
+| `0x100`–`0x2ff` | `payload` | RW, 128 little-endian words with byte strobes |
+
+Firmware checks the identifier, version and capacity, writes the payload and
+length, orders/completes those MMIO writes, then writes command `1`. The AXI
+write response acknowledges starting publication; firmware polls `status.busy`
+until it clears and checks `status.valid`. The provider checks that every byte
+below `length` has been written since initialization reset, taking one clock
+cycle per byte. It blocks payload, length and command changes during that scan.
+The final physical byte, payload offset 511, is padding and is never published.
+
+An invalid length or command returns AXI SLVERR and sets `rejected`. Missing
+payload bytes reject publication after the scan. These failures leave the
+cache unpublished and permit correction and retry; starting an accepted
+publication attempt clears `rejected`. Firmware can instead report an
+acquisition failure with command `2`, which asserts the provider error and
+locks the cache until initialization reset. Command byte zero is a no-op;
+upper command bytes are ignored. Unsupported addresses, writes to read-only
+registers, reads of `command`, and changes to locked storage return SLVERR.
+Zero-strobe writes to writable registers have no effect.
+
+Successful publication atomically exposes valid/length and locks the payload.
+Byte reads return a one-cycle response; reads before publication or beyond
+the published length return `0xff`. Firmware payload readback returns zero for
+bytes not written since reset. The cache does not interpret TLV contents; the
+VPD image builder validates the records and selects static fallback on errors.
+
+`srst` is the synchronous initialization reset. It clears publication, errors,
+staging length and byte coverage without resetting payload memory. AXI-Lite
+`aresetn` resets only the bus protocol: it preserves staging data, an active
+publication scan and the published cache. A restarting bus controller can
+recognize an already-valid cache and leave it intact. Re-publication is rejected
+until `srst` clears the cache.
+
+The standalone identity test supplies the existing card-info TLV encoding:
+an eight-bit key, eight-bit length, and null-terminated value text. The existing
+VPD formatter recognizes the following records:
+
+| Key | Value | VPD record |
+|-----|-------|------------|
+| `0x27` | Card/product name; the test uses `V80 A1` | `PN` |
+| `0x21` | Board serial number | `SN` |
+
+The cache stores these bytes unchanged; it does not format or trim strings.
+
+The OOC build checks synthesis and optimization. Hold closure requires
+placement/routing in the integrated design.
+
+Run the standalone cache simulation and OOC synthesis/optimization with:
+
+```sh
+make -C src/xilinx/alveo/versal/tests/xilinx_alveo_versal_card_info
+make -C src/xilinx/alveo/versal/build/xilinx_alveo_versal_card_info
+```

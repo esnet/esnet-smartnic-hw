@@ -1,0 +1,40 @@
+name: xilinx_alveo_versal_card_info
+info: Firmware publication of an immutable card-info byte cache.
+regs:
+  - default:
+      width: 32
+      access: ro
+      init: 0
+  - name: identifier
+    init: 0x43494e46
+    info: Card-info interface identifier (CINF).
+  - name: version
+    init: 1
+    info: Publication protocol version.
+  - name: capacity
+    init: 511
+    info: Maximum published payload length in bytes.
+  - name: status
+    fields:
+      - name: valid
+        width: 1
+      - name: busy
+        width: 1
+      - name: rejected
+        width: 1
+        info: A publication attempt failed; cleared by the next accepted attempt.
+      - name: failed
+        width: 1
+        info: Firmware reported a terminal acquisition failure.
+  - name: length
+    access: rw
+    info: Staging length; publication requires 1 through 511 initialized bytes.
+  - name: command
+    access: wr_evt
+    info: Low byte 1 starts publication; 2 reports terminal failure. Other nonzero values are rejected.
+  - meta:
+      pad_until: 0x100
+  - name: payload
+    count: 128
+    access: rw
+    info: Little-endian staging bytes. Byte 511 is padding and is never published.
