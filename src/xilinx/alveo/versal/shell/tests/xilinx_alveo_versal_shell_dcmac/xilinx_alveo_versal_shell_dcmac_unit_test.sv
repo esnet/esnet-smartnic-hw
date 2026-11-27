@@ -34,6 +34,10 @@ module xilinx_alveo_versal_shell_dcmac_unit_test;
     //   shell_if — shell output wired to core.stub
     // =========================================================================
     axi4l_intf axil_if  ();
+    axi4l_intf card_info_axil_if ();
+    assign card_info_axil_if.aclk = axil_if.aclk;
+    assign card_info_axil_if.aresetn = axil_if.aresetn;
+    axi4l_verif_pkg::axi4l_reg_agent #() card_info_agent;
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(axil_if.aclk));
     assign cfg_ext_if.req = 1'b0;
     assign cfg_ext_if.wr_rd_n = 1'b0;
@@ -76,6 +80,7 @@ module xilinx_alveo_versal_shell_dcmac_unit_test;
     // =========================================================================
     xilinx_alveo_versal_shell DUT (
         .cfg_ext_if,
+        .card_info_axil_if,
         .sys_clk_100mhz ( axil_if.aclk ),
         .pci_rstn_in ( pci_rstn_in  ),
         .pci_rstn    ( pci_rstn     ),
@@ -231,6 +236,8 @@ module xilinx_alveo_versal_shell_dcmac_unit_test;
     // =========================================================================
     function void build();
         svunit_ut = new(name);
+        card_info_agent = new("card_info_agent", 1000, 1000);
+        card_info_agent.axil_vif = card_info_axil_if;
 
         reg_agent = new("axi4l_reg_agent");
         reg_agent.axil_vif = axil_if;
@@ -247,6 +254,7 @@ module xilinx_alveo_versal_shell_dcmac_unit_test;
     // =========================================================================
     task setup();
         svunit_ut.setup();
+        card_info_agent.idle();
         reg_agent.idle();
 
         axil_if.aresetn = 1'b0;

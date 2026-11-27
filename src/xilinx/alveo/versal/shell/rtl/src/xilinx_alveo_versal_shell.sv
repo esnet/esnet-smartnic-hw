@@ -47,6 +47,8 @@ module xilinx_alveo_versal_shell
     // Management AXI4-Lite
     axi4l_intf.peripheral   axil_top,    // AXI-L interface from PCIe core
     xilinx_pci_cfg_ext_intf.peripheral cfg_ext_if,
+    // RPU publication bus, synchronous to sys_clk_100mhz.
+    axi4l_intf.peripheral   card_info_axil_if,
 
     // DMA streams to/from xilinx_aved_adapter, in the PCIE0 (QDMA) clock
     // domain.  The crossing to core_clk happens in xilinx_alveo_shell.
@@ -62,16 +64,24 @@ module xilinx_alveo_versal_shell
 );
 
     // =========================================================================
-    // Static VPD initialization in the free-running system clock domain
+    // Firmware card-info cache in the free-running system clock domain
     // =========================================================================
     pci_vpd_card_info_intf card_info_if (.clk(sys_clk_100mhz));
+    logic [4:0] card_info_startup_count = '0;
+    logic card_info_srst = 1'b1;
 
-    assign card_info_if.srst = 1'b0;
-    assign card_info_if.vld = 1'b0;
-    assign card_info_if.error = 1'b0;
-    assign card_info_if.len = '0;
-    assign card_info_if.rd_data = '0;
-    assign card_info_if.rd_vld = 1'b0;
+    // Initialization reset is independent of PCIe and the RPU bus protocol.
+    always_ff @(posedge sys_clk_100mhz) begin
+        if (!(&card_info_startup_count))
+            card_info_startup_count <= card_info_startup_count + 1'b1;
+        card_info_srst <= !(&card_info_startup_count);
+    end
+
+    xilinx_alveo_versal_card_info i_xilinx_alveo_versal_card_info (
+        .srst ( card_info_srst ),
+        .axil_if ( card_info_axil_if ),
+        .card_info_if
+    );
 
     // =========================================================================
     // Interfaces for the hw/core AXI-L decoder outputs

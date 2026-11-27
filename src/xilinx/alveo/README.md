@@ -35,8 +35,8 @@ architecture packages. Both architectures enable two physical functions.
 The architecture supplies `pci_vpd_card_info_intf` in its provider clock domain.
 `pci_vpd_card_info_intf_cdc` transfers coherent cache status and byte reads into
 the 100 MHz VPD domain. US+ supplies cached CMS identity and static card
-attributes at 50 MHz. Versal disables card information and serves static
-metadata. Providers own acquisition timeouts, cleanup and resource release;
+attributes at 50 MHz. Versal supplies an RPU-published card-info cache at
+100 MHz. Providers own acquisition timeouts, cleanup and resource release;
 the VPD watchdog selects static fallback independently if a provider does
 not respond. There is no consumer cancellation signal.
 

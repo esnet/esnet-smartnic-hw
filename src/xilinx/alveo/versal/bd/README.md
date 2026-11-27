@@ -27,6 +27,29 @@ for the VPD capability on PF0 and PF1. The AVED adapter converts the CPM5
 16-bit function number to the shared configuration interface, rejecting
 unsupported function numbers without aliasing the supported PFs.
 
+## RPU card-info publication
+
+The RPU's `cips/M_AXI_LPD` path reaches a dedicated AXI-Lite master boundary,
+`m_axi_card_info`, through `base_logic/rpu_sc/M02_AXI`. It uses the existing
+100 MHz PL clock and peripheral reset, exported as `clk_pl0_100mhz` and
+`rstn_pl0_100mhz`. The external bus has 32-bit address/data channels; `xilinx_aved_adapter`
+selects the low 12 address bits for the local cache registers.
+
+| RPU address window | Target |
+|--------------------|--------|
+| `0x80010000`–`0x80010fff` | Existing GCQ RPU interface |
+| `0x80044000`–`0x80044fff` | Existing SMBus controller |
+| `0x80045000`–`0x80045fff` | Card-info publication cache |
+
+The exported hardware handoff generates `XPAR_M_AXI_CARD_INFO_BASEADDR`
+(`0x80045000`) and `XPAR_M_AXI_CARD_INFO_HIGHADDR` (`0x80045fff`) in the R5
+BSP's `xparameters.h`.
+
+The publication window is separate from the PCIe endpoint maps and AMI's
+management queue. The overlay extends the existing interconnect without
+modifying the AVED source design. The cache's register layout and reset
+contract are documented in the [RTL README](../rtl/README.md).
+
 ## CPM5 dedicated GT coverage waiver
 
 The V80 [validation policy](../../../../../cfg/validation/av80.json) accepts

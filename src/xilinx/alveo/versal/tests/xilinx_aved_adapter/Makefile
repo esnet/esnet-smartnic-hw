@@ -20,6 +20,8 @@ SIM_OPTS =
 # ----------------------------------------------------
 SUBCOMPONENTS = \
     axi4.verif@common \
+    axi4l.verif@common \
+    xilinx.alveo.versal.regio.rtl \
     xilinx.pci.verif \
     pci.vpd.verif@common \
     xilinx.alveo.versal.pkg \

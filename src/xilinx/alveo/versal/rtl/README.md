@@ -1,7 +1,9 @@
 # Versal Alveo RTL
 
 `xilinx_aved_adapter` converts the AVED application endpoint's AXI, DMA and
-configuration-extension signals into the shell interfaces.
+configuration-extension signals into the shell interfaces. It also converts
+the RPU card-info AXI-Lite master into the cache publication interface,
+selecting the local 4 KiB register offset from the full RPU address.
 
 The common shell's `xilinx_alveo_vpd` serves a read-only VPD image on
 PCIE0 PF0 and PF1.
@@ -12,8 +14,11 @@ reset. PCIe reset clears pending configuration transactions while preserving the
 image. Completion drives the shell's JTAG
 initialization-ready indication.
 
-Card identity and flash/CMS offset records are omitted because the card-info
-provider is disabled. The architecture ties off `pci_vpd_card_info_intf`.
+`xilinx_alveo_versal_card_info` supplies card identity from the RPU publication
+bus. The VPD service waits for publication and includes card name (`PN`) and
+serial number (`SN`) when those records are present. A terminal acquisition
+failure, invalid payload or the six-second startup deadline selects static
+metadata. Late publication does not replace a terminal VPD image.
 The common Alveo shell supplies the VPD startup reset. `xilinx_alveo_vpd`
 owns its AXI-Lite control/status registers and registered initialization-ready
 indication. `xilinx_alveo_pkg` supplies
@@ -86,13 +91,13 @@ publication scan and the published cache. A restarting bus controller can
 recognize an already-valid cache and leave it intact. Re-publication is rejected
 until `srst` clears the cache.
 
-The standalone identity test supplies the existing card-info TLV encoding:
+The card-info provider accepts the existing TLV encoding:
 an eight-bit key, eight-bit length, and null-terminated value text. The existing
 VPD formatter recognizes the following records:
 
 | Key | Value | VPD record |
 |-----|-------|------------|
-| `0x27` | Card/product name; the test uses `V80 A1` | `PN` |
+| `0x27` | Card/product name and revision, e.g. `V80 A1` | `PN` |
 | `0x21` | Board serial number | `SN` |
 
 The cache stores these bytes unchanged; it does not format or trim strings.
@@ -105,4 +110,34 @@ Run the standalone cache simulation and OOC synthesis/optimization with:
 ```sh
 make -C src/xilinx/alveo/versal/tests/xilinx_alveo_versal_card_info
 make -C src/xilinx/alveo/versal/build/xilinx_alveo_versal_card_info
+```
+
+## RPU connection
+
+The BD exposes `m_axi_card_info` from the third output of
+`base_logic/rpu_sc`. RPU accesses at `0x80045000`–`0x80045fff` reach the
+cache. `xilinx_aved_adapter` selects the low 12 address bits after the BD
+has decoded the full RPU address. The AXI-Lite bus and cache use the
+free-running 100 MHz PL clock; no new clock crossing is required there.
+The common Alveo shell retains its card-info interface crossing into VPD.
+
+A startup counter initializes the cache independently of the RPU AXI reset
+and application PCIe reset. Published data survives both resets. Cache
+control is accessible through the RPU window; the ESnet endpoint exposes
+VPD status through its existing BAR2 registers, including provider
+valid/error/length at offset `0x1008`.
+
+`tests/xilinx_alveo_versal_vpd` checks publication before PCIe reset release,
+identity and checksum on both PFs, reset retention, explicit failure,
+malformed data, timeout and late-publication behavior. The PCIe adapter
+suite additionally publishes through the shell's RPU interface and checks
+host access through the application endpoint.
+`build/xilinx_alveo_versal_vpd` synthesizes and optimizes the cache/provider,
+card-info interface crossing and VPD service with 100 MHz storage and
+250 MHz configuration clocks. Its explicit post-build check rejects critical
+CDC findings, including CDC-10/CDC-11, and verifies that the cache is retained.
+
+```sh
+make -C src/xilinx/alveo/versal/tests/xilinx_alveo_versal_vpd
+make -C src/xilinx/alveo/versal/build/xilinx_alveo_versal_vpd
 ```
