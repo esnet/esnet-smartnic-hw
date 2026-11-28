@@ -265,19 +265,39 @@ module dcmac_wrapper (
     assign rx_serdes_reset[5:4] = '1;
 
     // Synchronise reset-done to core_clk domain for DCMAC resets
+    // At least 24 ns and eight core-clock cycles at 781.25 MHz.
+    localparam int CORE_RESET_HOLD_CYCLES = 19;
+    logic rx_core_reset_sync;
+    logic tx_core_reset_sync;
     logic rx_core_reset;
     logic tx_core_reset;
 
     sync_areset #(.INPUT_ACTIVE_HIGH(0), .OUTPUT_ACTIVE_LOW(0)) sync_rx_core_reset (
         .rst_in  (_gt_rx_reset_done),
         .clk_out (core_clk),
-        .rst_out (rx_core_reset)
+        .rst_out (rx_core_reset_sync)
     );
 
     sync_areset #(.INPUT_ACTIVE_HIGH(0), .OUTPUT_ACTIVE_LOW(0)) sync_tx_core_reset (
         .rst_in  (_gt_tx_reset_done),
         .clk_out (core_clk),
-        .rst_out (tx_core_reset)
+        .rst_out (tx_core_reset_sync)
+    );
+
+    util_reset_stretch #(
+        .HOLD_CYCLES ( CORE_RESET_HOLD_CYCLES )
+    ) i_util_reset_stretch__rx_core (
+        .clk     ( core_clk ),
+        .rst_in  ( rx_core_reset_sync ),
+        .rst_out ( rx_core_reset )
+    );
+
+    util_reset_stretch #(
+        .HOLD_CYCLES ( CORE_RESET_HOLD_CYCLES )
+    ) i_util_reset_stretch__tx_core (
+        .clk     ( core_clk ),
+        .rst_in  ( tx_core_reset_sync ),
+        .rst_out ( tx_core_reset )
     );
 
     xilinx_dcmac_wrapper i_xilinx_dcmac_wrapper (
