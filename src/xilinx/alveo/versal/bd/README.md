@@ -106,3 +106,26 @@ it as CIPS `JTAG_USERCODE`. A different ID changes the BD and requires fresh
 synthesis. The unchanged-output checks apply only when the generated BD
 and its synthesis setup are unchanged; they do not permit reuse across
 JTAG USERCODE changes.
+
+## Armed hot-reset GPIO CDC waiver
+
+AVED forms the full-PDI hot-reset request as the AXI GPIO channel-1 arm bit
+AND the inverted DMA AXI reset status. The combinational result feeds both
+channel-2 GPIO input readback and `PMCPLIRQ[4]`; `place.pre.tcl` connects the
+PMC interrupt tap. The GPIO input already uses the vendor's synchronizer.
+
+AMI arms the GPIO, removes the device, waits 1 ms, and then asserts secondary
+bus reset. The driver clears the arm bit during PCIe configuration. This is a
+software-armed control-level transfer: the arm bit must be stable before the
+requested hot reset. Arbitrary arm changes concurrent with DMA reset are outside
+that protocol. The shared interrupt tap makes changes to this logic affect
+full-PDI reload behavior as well as GPIO readback.
+
+[`xilinx_aved.waivers.xdc`](xilinx_aved.waivers.xdc) accepts only CDC-10 from the
+reviewed QDMA reset-status source register to bit 0 of this GPIO's first input
+synchronizer stage. It is loaded relative to each `xilinx_aved` instance by
+native Versal validation. Other GPIO inputs, other CDC rules and other source
+registers remain subject to validation. The waiver changes reporting only;
+the gate, synchronizer, PMC interrupt connection and timing constraints retain
+their existing behavior. Changes to the arm protocol or vendor hierarchy require
+review of this exception.

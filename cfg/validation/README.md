@@ -98,6 +98,11 @@ accepts the four reviewed DCMAC GT clock-buffer clear coverage pins, as describe
 in the [DCMAC integration](../../src/xilinx/dcmac/README.md#gt-clock-buffer-clear-coverage).
 Measured pulse-width timing failures remain enforced.
 
+Native Versal builds also register a reference-scoped `xilinx_aved` CDC-10
+waiver for the armed hot-reset GPIO status input. Its exact endpoints and
+software protocol are documented with the
+[AVED integration](../../src/xilinx/alveo/versal/bd/README.md#armed-hot-reset-gpio-cdc-waiver).
+
 Native UltraScale+ and Versal builds register the library's `fifo_core`,
 `sync_ctr`, and `sync_bus` waivers. Their scopes and protocol requirements
 are documented in the [FIFO README](../../esnet-fpga-library/src/fifo/README.md#xilinx-fifo-payload-cdc-waiver)
