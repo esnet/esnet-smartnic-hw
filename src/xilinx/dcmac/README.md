@@ -34,6 +34,28 @@ The native Versal flow loads this XDC during implementation and tracks it as
 a link-stage dependency. Changing the constraint causes implementation to
 restart from linking without repeating shell synthesis.
 
+## GT clock-buffer clear coverage
+
+Each RX/TX `MBUFG_GT` takes `CLR` and `CLRB_LEAF` from the GT wizard's
+reset controller. The generated controller runs on the free-running 100 MHz
+clock, releases `CLRB_LEAF` first, and waits another 16 cycles before releasing
+`CLR`. In the implemented design each `CLR` is driven through a dedicated
+`BUFG_GT_SYNC` inside the GT IP.
+
+AMD's [clock-buffer documentation](https://docs.amd.com/r/en-US/am003-versal-clocking-resources/BUFG_GT-and-BUFG_GT_SYNC)
+specifies asynchronous clear assertion and synchronized release, with no
+setup/hold timing arc on `CLR`. Vivado reports the four `MBUFG_GT/CLR` pins
+under `check_timing`'s `pulse_width_clock` category because they have only
+pulse-width checks. These controls are reset signals, rather than periodic
+clocks; that coverage finding does not report a measured pulse-width failure.
+See the [check definition](https://docs.amd.com/r/2025.2-English/ug906-vivado-design-analysis/Check-Timing-Section).
+
+The V80 validation configuration accepts only the complete four-pin coverage
+section for RX/TX in `g_gt[0]` and `g_gt[1]` under `dcmac_wrapper_0`. Changed
+pin names, additional pins, or changed counts remain visible. The exception
+changes no timing constraints: measured pulse-width failures, other clock
+coverage findings, and CDC violations retain their checks.
+
 ## Reset-controller verification
 
 The focused `xilinx_dcmac_core_reset` simulation checks independent RX/TX

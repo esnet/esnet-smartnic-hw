@@ -26,7 +26,8 @@ def coverage(pins=PINS, ordinary=()):
 
 class CpmGtCoverageWaiverTests(unittest.TestCase):
     def setUp(self):
-        self.waivers = v.load_waivers([REPO / 'cfg/validation/av80.json'])
+        self.waivers = [waiver for waiver in v.load_waivers([REPO / 'cfg/validation/av80.json'])
+                        if waiver['name'] == 'cpm5-dedicated-gt-constant-clock-coverage']
 
     def test_only_the_complete_reviewed_constant_clock_section_is_waived(self):
         for pins in (PINS, list(reversed(PINS))):

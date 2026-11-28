@@ -8,6 +8,15 @@
       "detail": "There are 0 pins that are not constrained for maximum delay\\.\\s+There are 112 pins that are not constrained for maximum delay due to constant clock\\. \\(MEDIUM\\)\\s+top_i/cips/inst/cpm_0/inst/gt_quad_inst[0-3]/inst/quad_inst/CH[0-3]_(?:PHYESMADAPTSAVE|RXDLYALIGNREQ|RXMLDCHAINDONE|RXMLDCHAINREQ|RXPHALIGNREQ|RXPHSETINITREQ|RXPHSHIFT180)(?:\\ntop_i/cips/inst/cpm_0/inst/gt_quad_inst[0-3]/inst/quad_inst/CH[0-3]_(?:PHYESMADAPTSAVE|RXDLYALIGNREQ|RXMLDCHAINDONE|RXMLDCHAINREQ|RXPHALIGNREQ|RXPHSETINITREQ|RXPHSHIFT180)){111}",
       "max_count": 112,
       "reason": "These 112 endpoints are seven reviewed GTYP control pin families across four CPM5-dedicated quads and four channels. All are driven directly by the CPM hard block. Vendor ip_cpm5.xdc case-analyzes the GT RXUSRCLK/TXUSRCLK pins to zero; the associated setup/hold arcs are already disabled. Accept only this constant-clock coverage list with zero ordinary unconstrained endpoints. See src/xilinx/alveo/versal/bd/README.md."
+    },
+    {
+      "name": "dcmac-gt-buffer-clear-pulse-width-coverage",
+      "category": "constraints",
+      "id": "pulse_width_clock",
+      "source": "",
+      "detail": "There are 4 register/latch pins which need pulse_width check\\. \\(LOW\\)\\s+i_xilinx_alveo_versal_shell/dcmac_wrapper_0/g_gt\\[0\\]\\.i_mbufg_gt_rx/CLR\\s+i_xilinx_alveo_versal_shell/dcmac_wrapper_0/g_gt\\[0\\]\\.i_mbufg_gt_tx/CLR\\s+i_xilinx_alveo_versal_shell/dcmac_wrapper_0/g_gt\\[1\\]\\.i_mbufg_gt_rx/CLR\\s+i_xilinx_alveo_versal_shell/dcmac_wrapper_0/g_gt\\[1\\]\\.i_mbufg_gt_tx/CLR",
+      "max_count": 4,
+      "reason": "Accept only the four reviewed DCMAC MBUFG_GT CLR coverage pins. Each clear is driven by a dedicated BUFG_GT_SYNC inserted inside the GT IP, with reset sequencing provided by the GT wizard on the free-running 100 MHz clock. CLR has no setup/hold timing arc and is not a periodic clock. This exception changes no timing constraints and cannot waive measured pulse-width failures. See src/xilinx/dcmac/README.md."
     }
   ]
 }
