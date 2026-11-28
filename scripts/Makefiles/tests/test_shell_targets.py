@@ -63,6 +63,11 @@ class ShellTargetsTest(unittest.TestCase):
                     export = prerequisites(".versal_shell_build_pdi")
                     self.assertIn("_np_xsa", export)
                     self.assertTrue(any(p.endswith("_app.pdi") for p in export))
+                    reset_xdc = str(REPO / "src/xilinx/dcmac/ip/xilinx_dcmac_0.reset.xdc")
+                    link = next(target for target in re.findall(r"^([^ :]+):", database, re.M)
+                                if target.endswith("/.done/link"))
+                    self.assertIn(reset_xdc, prerequisites(link))
+                    self.assertIn("-constraints_xdc " + reset_xdc, database)
                 else:
                     self.assertEqual(prerequisites(".shell_build_image"), ["_np_flash"])
                     self.assertRegex(database, r"(?m)^CFGMEM_SIZE := 128$")

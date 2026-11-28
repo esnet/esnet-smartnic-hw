@@ -83,7 +83,7 @@ CELL_DCPS    := $(CORE_CELL_DCPS) $(APP_CELL_DCPS)
 # Track every input, including checkpoints not yet created by synthesis.
 __SB_ALL_CELL_DCP_PATHS := $(foreach cd,$(CELL_DCPS),$(word 2,$(subst :, ,$(cd))))
 __SB_INPUT_DCPS := $(sort $(TOP_DCP_FILE) $(__SB_ALL_CELL_DCP_PATHS))
-STAGE_DEPS := $(__SB_INPUT_DCPS)
+STAGE_DEPS := $(__SB_INPUT_DCPS) $(CONSTRAINTS_XDC_IMPL)
 
 # -----------------------------------------------
 # Subcomponents
