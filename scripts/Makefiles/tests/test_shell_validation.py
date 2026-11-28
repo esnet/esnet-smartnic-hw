@@ -291,7 +291,6 @@ fi
             expected_rules = self.resolve(".trigger_fw")["rules"]
             if board == "av80":
                 expected_trigger = {**expected_trigger, "strategy": "mirror"}
-                expected_rules = self.resolve(".bootstrap_shell_policy")["rules"]
             self.assertEqual(trigger["trigger"], expected_trigger)
             self.assertEqual(trigger["rules"], expected_rules)
 
@@ -311,10 +310,9 @@ fi
                 self.assertEqual(trigger["needs"], [package])
                 self.assertEqual(trigger["variables"]["SN_HW_API_JOB"], package)
 
-    def test_bootstrap_builds_and_triggers_are_required_on_main_and_manual_elsewhere(self):
-        jobs = ["ons_ip_au250", "build_shell_au250", "fw_shell_au250",
+    def test_bootstrap_builds_and_trigger_are_required_on_main_and_manual_elsewhere(self):
+        jobs = ["ons_ip_au250", "build_shell_au250",
                 "build_shell_au55c", "build_shell_au280", "build_esnet_shell_av80",
-                "fw_shell_au55c", "fw_shell_au280", "fw_shell_av80",
                 "trigger_bootstrap"]
         rules = [
             {"if": '$CI_COMMIT_BRANCH == "main"', "when": "on_success", "allow_failure": False},
@@ -325,6 +323,16 @@ fi
                 self.assertEqual(self.resolve(name)["rules"], rules)
         for name in ("fw_shell_au250", "fw_shell_au55c", "fw_shell_au280", "fw_shell_av80", "trigger_bootstrap"):
             self.assertEqual(self.resolve(name)["trigger"]["strategy"], "mirror")
+
+    def test_all_firmware_triggers_are_optional_manual_jobs(self):
+        firmware_jobs = [name for name, value in self.ci.items()
+                         if not name.startswith(".") and isinstance(value, dict)
+                         and self.resolve(name).get("trigger", {}).get("project") == "ht/esnet-smartnic-fw"]
+        self.assertTrue(firmware_jobs)
+        for name in firmware_jobs:
+            with self.subTest(job=name):
+                self.assertEqual(self.resolve(name)["rules"], [
+                    {"when": "manual", "allow_failure": True}])
 
     def test_ons_shell_validation_uses_zero_tolerance_and_preserves_failure_reports(self):
         for board in ("au250", "au55c", "au280"):

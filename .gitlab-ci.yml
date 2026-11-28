@@ -49,7 +49,7 @@ variables:
   variables:
     RUN_LOGGED_CONSOLE_FILTER: &vivado_console_filter "$CI_PROJECT_DIR/esnet-fpga-library/scripts/vivado/console_filters/vivado-progress.json"
 
-# Bootstrap builds and triggers are required on main and optional manual jobs elsewhere.
+# Bootstrap hardware builds and the bootstrap trigger are required on main; manual elsewhere.
 # Board hardware APIs and bootstrap US+ validation follow their builds automatically.
 .bootstrap_shell_policy:
   rules: &bootstrap_shell_rules
@@ -75,9 +75,7 @@ variables:
     project: ht/esnet-smartnic-fw
     branch: main
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
-      when: manual
+    - when: manual
       allow_failure: true
 
 # ============================================================================
@@ -754,7 +752,6 @@ hwapi_shell_au250:
 
 fw_shell_au250:
   extends: .trigger_fw
-  rules: *bootstrap_shell_rules
   trigger:
     strategy: mirror
   variables:
@@ -786,7 +783,6 @@ hwapi_shell_au55c:
 
 fw_shell_au55c:
   extends: .trigger_fw
-  rules: *bootstrap_shell_rules
   trigger:
     strategy: mirror
   variables:
@@ -818,7 +814,6 @@ hwapi_shell_au280:
 
 fw_shell_au280:
   extends: .trigger_fw
-  rules: *bootstrap_shell_rules
   trigger:
     strategy: mirror
   variables:
@@ -1207,7 +1202,6 @@ hwapi_esnet_shell_av80:
 
 fw_shell_av80:
   extends: .trigger_fw
-  rules: *bootstrap_shell_rules
   trigger:
     strategy: mirror
   variables:
