@@ -92,8 +92,9 @@ recognize an already-valid cache and leave it intact. Re-publication is rejected
 until `srst` clears the cache.
 
 The card-info provider accepts the existing TLV encoding:
-an eight-bit key, eight-bit length, and null-terminated value text. The existing
-VPD formatter recognizes the following records:
+an eight-bit key, eight-bit length including the terminating NUL, and
+NUL-terminated value text. The existing VPD formatter recognizes the following
+records:
 
 | Key | Value | VPD record |
 |-----|-------|------------|
@@ -103,7 +104,8 @@ VPD formatter recognizes the following records:
 The cache stores these bytes unchanged; it does not format or trim strings.
 The AMC [card-info publisher](../fw/README.md)
 serializes ASDM's cached identity after board-info collection. It trims trailing
-padding, joins the product name and revision with one space, and publishes PN/SN.
+padding, joins the product name and revision with one space, then appends
+exactly one NUL terminator to each PN/SN TLV value before writing it to the cache.
 The generated BSP cache-address definition enables the firmware hook; hardware
 without that peripheral uses no-op publication calls. Protocol checks, bounded
 polling and publication diagnostics keep this path independent of AMC management

@@ -30,7 +30,10 @@ exposes `XPAR_M_AXI_CARD_INFO_BASEADDR`; otherwise publication calls are no-ops.
 
 The publisher trims trailing spaces, NULs and `0xff` padding. It joins the
 product name and nonempty revision with one space for `PN`, and publishes the
-serial as `SN`. Both records use the [card-info cache protocol](../rtl/README.md#firmware-card-info-cache).
+serial as `SN`. It then appends exactly one NUL terminator to each TLV value;
+the TLV length includes that terminator. The RTL cache stores the resulting
+bytes unchanged. Both records use the
+[card-info cache protocol](../rtl/README.md#firmware-card-info-cache).
 Name and serial must be nonempty printable ASCII; revision is optional.
 
 Protocol checks, ordered MMIO, bounded polling and diagnostics handle
