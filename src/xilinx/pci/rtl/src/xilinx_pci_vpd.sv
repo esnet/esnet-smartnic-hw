@@ -75,7 +75,7 @@ module xilinx_pci_vpd #(
         return len;
     endfunction
 
-    localparam logic [15:0] PRODUCT_ID_LEN = $bits(PRODUCT_ID)/8 + 1; // Account for null string termination
+    localparam logic [15:0] PRODUCT_ID_LEN = $bits(PRODUCT_ID)/8;
 
     localparam int VPD_RO_START_OFFSET = 3 + PRODUCT_ID_LEN;
 
@@ -83,32 +83,32 @@ module xilinx_pci_vpd #(
     localparam     VPD_VA_LABEL = "Application   : ";
     localparam int VPD_VA_LABEL_LEN = $bits(VPD_VA_LABEL)/8;
     localparam int VPD_VA_VALUE_LEN = $bits(APPLICATION_ID)/8;
-    localparam logic [7:0] VPD_VA_LEN = VPD_VA_LABEL_LEN + VPD_VA_VALUE_LEN + 1; // String is null-terminated
+    localparam logic [7:0] VPD_VA_LEN = VPD_VA_LABEL_LEN + VPD_VA_VALUE_LEN;
 
     localparam int VPD_VB_START_OFFSET = VPD_VA_START_OFFSET + 3 + VPD_VA_LEN;
     localparam     VPD_VB_LABEL = "Build ID      : ";
     localparam int VPD_VB_LABEL_LEN = $bits(VPD_VB_LABEL)/8;
     localparam logic [9:0][7:0] VPD_VB_VALUE = get_dword_dec_string(BUILD_ID);
     localparam int         VPD_VB_VALUE_LEN = get_dword_dec_string_len(VPD_VB_VALUE);
-    localparam logic [7:0] VPD_VB_LEN = VPD_VB_LABEL_LEN + VPD_VB_VALUE_LEN + 1; // String is null-terminated
+    localparam logic [7:0] VPD_VB_LEN = VPD_VB_LABEL_LEN + VPD_VB_VALUE_LEN;
 
     localparam int VPD_VR_START_OFFSET = VPD_VB_START_OFFSET + VPD_VB_LEN + 3;
     localparam     VPD_VR_LABEL = "Build git repo: ";
     localparam int VPD_VR_LABEL_LEN = $bits(VPD_VR_LABEL)/8;
     localparam int VPD_VR_VALUE_LEN = $bits(BUILD_GIT_REPO)/8;
-    localparam logic [7:0] VPD_VR_LEN = VPD_VR_LABEL_LEN + VPD_VR_VALUE_LEN + 1; // String is null-terminated
+    localparam logic [7:0] VPD_VR_LEN = VPD_VR_LABEL_LEN + VPD_VR_VALUE_LEN;
 
     localparam int VPD_VH_START_OFFSET = VPD_VR_START_OFFSET + 3 + VPD_VR_LEN;
     localparam     VPD_VH_LABEL = "Build git hash: ";
     localparam int VPD_VH_LABEL_LEN = $bits(VPD_VH_LABEL)/8;
     localparam int VPD_VH_VALUE_LEN = $bits(BUILD_GIT_HASH)/8;
-    localparam logic [7:0] VPD_VH_LEN = VPD_VH_LABEL_LEN + VPD_VH_VALUE_LEN + 1; // String is null-terminated
+    localparam logic [7:0] VPD_VH_LEN = VPD_VH_LABEL_LEN + VPD_VH_VALUE_LEN;
 
     localparam int VPD_VT_START_OFFSET = VPD_VH_START_OFFSET + 3 + VPD_VH_LEN;
     localparam     VPD_VT_LABEL = "Build time    : ";
     localparam int VPD_VT_LABEL_LEN = $bits(VPD_VT_LABEL)/8;
     localparam int VPD_VT_VALUE_LEN = $bits(BUILD_TIMESTAMP_STR)/8;
-    localparam logic [7:0] VPD_VT_LEN = VPD_VT_LABEL_LEN + VPD_VT_VALUE_LEN + 1; // String is null-terminated
+    localparam logic [7:0] VPD_VT_LEN = VPD_VT_LABEL_LEN + VPD_VT_VALUE_LEN;
 
     localparam int VPD_CARDINFO_START_OFFSET = VPD_VT_START_OFFSET + 3 + VPD_VT_LEN;
     localparam int VPD_VAR_START_OFFSET = VPD_CARDINFO_START_OFFSET; // Start of 'variable' data, retrieved from card info
@@ -194,6 +194,9 @@ module xilinx_pci_vpd #(
         VPD_RESET,
         VPD_IDLE,
         VPD_WR,
+        VPD_TRIM_RD,
+        VPD_TRIM_WAIT,
+        VPD_CHECK_LEN,
         VPD_WR_TAG,
         VPD_WR_LEN,
         VPD_RD_CARDINFO,
@@ -275,6 +278,7 @@ module xilinx_pci_vpd #(
     logic                         vpd_cardinfo_rd;
     logic [CARD_INFO_IDX_WID-1:0] vpd_cardinfo_rd_addr;
     logic [7:0]                   vpd_cardinfo_rd_data;
+    logic [CARD_INFO_IDX_WID-1:0] vpd_value_len;
 
     logic                         vpd_init_wr;
     logic [7:0]                   vpd_init_wr_data;
@@ -305,18 +309,18 @@ module xilinx_pci_vpd #(
     // -- Product ID Section
         VPD_LRDT_ID,
         PRODUCT_ID_LEN[7:0], PRODUCT_ID_LEN[15:8],
-        PRODUCT_ID, 8'h0,
+        PRODUCT_ID,
     // -- VPD-R (read-only) Section
         VPD_LRDT_VPD_R,
         // VPD-R section extends from here until the end of the
         // (fixed-size) data structure; this is possible by filling
         // 'zero' bytes in the RV field)
         VPD_RO_LEN[7:0], VPD_RO_LEN[15:8],
-        "VA", VPD_VA_LEN, VPD_VA_LABEL, APPLICATION_ID, 8'h0,
-        "VB", VPD_VB_LEN, VPD_VB_LABEL, VPD_VB_VALUE[VPD_VB_VALUE_LEN-1:0], 8'h0,
-        "VR", VPD_VR_LEN, VPD_VR_LABEL, BUILD_GIT_REPO, 8'h0,
-        "VH", VPD_VH_LEN, VPD_VH_LABEL, BUILD_GIT_HASH, 8'h0,
-        "VT", VPD_VT_LEN, VPD_VT_LABEL, BUILD_TIMESTAMP_STR, 8'h0,
+        "VA", VPD_VA_LEN, VPD_VA_LABEL, APPLICATION_ID,
+        "VB", VPD_VB_LEN, VPD_VB_LABEL, VPD_VB_VALUE[VPD_VB_VALUE_LEN-1:0],
+        "VR", VPD_VR_LEN, VPD_VR_LABEL, BUILD_GIT_REPO,
+        "VH", VPD_VH_LEN, VPD_VH_LABEL, BUILD_GIT_HASH,
+        "VT", VPD_VT_LEN, VPD_VT_LABEL, BUILD_TIMESTAMP_STR,
     // -- Variable data (i.e. card info) goes here (populated by Init FSM)
     // -- Add RV (checksum) for all static data
     //    This checksum is only used while card info data is unavailable or
@@ -513,9 +517,24 @@ module xilinx_pci_vpd #(
                 else if (vpd_chksum_req) nxt_vpd_state = VPD_CHKSUM_WR_TAG;
             end
             VPD_WR : begin
+                nxt_vpd_state = VPD_TRIM_RD;
+            end
+            VPD_TRIM_RD : begin
+                vpd_cardinfo_rd = 1'b1;
+                nxt_vpd_state = VPD_TRIM_WAIT;
+            end
+            VPD_TRIM_WAIT : begin
+                if (card_info_rd_vld) begin
+                    if (card_info_rd_data != 0 || vpd_value_len == 1)
+                        nxt_vpd_state = VPD_CHECK_LEN;
+                    else
+                        nxt_vpd_state = VPD_TRIM_RD;
+                end
+            end
+            VPD_CHECK_LEN : begin
                 // Leave room for the RV header, checksum byte and end tag.
-                if (int'(vpd_init_idx) + int'(parse_len) + 8 <= VPD_VAR_SIZE) nxt_vpd_state = VPD_WR_TAG;
-                else                                                         nxt_vpd_state = VPD_ERROR;
+                if (int'(vpd_init_idx) + int'(vpd_value_len) + 8 <= VPD_VAR_SIZE) nxt_vpd_state = VPD_WR_TAG;
+                else                                                              nxt_vpd_state = VPD_ERROR;
             end
             VPD_WR_TAG : begin
                 vpd_init_wr = 1'b1;
@@ -525,7 +544,8 @@ module xilinx_pci_vpd #(
             VPD_WR_LEN : begin
                 vpd_init_wr = 1'b1;
                 inc_vpd_init_idx = 1'b1;
-                nxt_vpd_state = VPD_RD_CARDINFO;
+                if (vpd_value_len == 0) nxt_vpd_state = VPD_DONE;
+                else                    nxt_vpd_state = VPD_RD_CARDINFO;
             end
             VPD_RD_CARDINFO: begin
                 vpd_cardinfo_rd = 1'b1;
@@ -537,8 +557,8 @@ module xilinx_pci_vpd #(
             VPD_WR_DATA : begin
                 vpd_init_wr = 1'b1;
                 inc_vpd_init_idx = 1'b1;
-                if (vpd_byte_idx == 3+parse_len-1) nxt_vpd_state = VPD_DONE;
-                else                               nxt_vpd_state = VPD_RD_CARDINFO;
+                if (vpd_byte_idx == 3+vpd_value_len-1) nxt_vpd_state = VPD_DONE;
+                else                                   nxt_vpd_state = VPD_RD_CARDINFO;
             end
             VPD_CHKSUM_WR_TAG : begin
                 vpd_init_wr = 1'b1;
@@ -591,13 +611,22 @@ module xilinx_pci_vpd #(
         else if (inc_vpd_init_idx) vpd_byte_idx <= vpd_byte_idx + 1;
     end
 
+    // Keep the source TLV length intact for parsing. Only the emitted VPD value
+    // excludes trailing NULs; an all-NUL source becomes a zero-length value.
+    always_ff @(posedge clk) begin
+        if (vpd_state == VPD_WR) vpd_value_len <= parse_len;
+        else if (vpd_state == VPD_TRIM_WAIT && card_info_rd_vld && card_info_rd_data == 0)
+            vpd_value_len <= vpd_value_len - 1;
+    end
+
     // Cardinfo data mux
     assign card_info_rd      = CARD_INFO_EN && state != ERROR && state != STATIC_DONE &&
                                ((parse_state == PARSE_IDLE) ? vpd_cardinfo_rd : parse_cardinfo_rd);
     assign card_info_rd_addr = (parse_state == PARSE_IDLE) ? vpd_cardinfo_rd_addr : parse_idx[CARD_INFO_IDX_WID-1:0];
 
     // Adjust card info pointer to account for type and length fields
-    assign vpd_cardinfo_rd_addr = parse_idx[CARD_INFO_IDX_WID-1:0] + vpd_byte_idx - 3;
+    assign vpd_cardinfo_rd_addr = parse_idx[CARD_INFO_IDX_WID-1:0]
+                               + ((vpd_state == VPD_TRIM_RD) ? vpd_value_len - 1 : vpd_byte_idx - 3);
 
     // Retain the response for the following RAM-write cycle. The provider's
     // data is only required to be valid while card_info_rd_vld is asserted.
@@ -610,7 +639,7 @@ module xilinx_pci_vpd #(
     always_comb begin
         case (vpd_state)
             VPD_WR_TAG, VPD_CHKSUM_WR_TAG : vpd_init_wr_data = vpd_wr_tag[vpd_byte_idx];
-            VPD_WR_LEN                    : vpd_init_wr_data = parse_len[7:0];
+            VPD_WR_LEN                    : vpd_init_wr_data = vpd_value_len[7:0];
             VPD_WR_DATA                   : vpd_init_wr_data = vpd_cardinfo_rd_data;
             VPD_CHKSUM_WR_LEN             : vpd_init_wr_data = (VPD_MAX_LEN-VPD_STATIC_SIZE-1) - vpd_init_idx - 1; // Zero-pad to end of VPD (except for END tag)
             VPD_CHKSUM_WR_DATA            : vpd_init_wr_data = vpd_chksum;

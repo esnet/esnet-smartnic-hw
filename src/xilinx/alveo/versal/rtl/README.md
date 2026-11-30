@@ -102,6 +102,8 @@ records:
 | `0x21` | Board serial number | `SN` |
 
 The cache stores these bytes unchanged; it does not format or trim strings.
+The common VPD formatter removes trailing NULs when constructing host-visible
+records and adjusts their lengths, leaving the cached TLVs unchanged.
 The AMC [card-info publisher](../fw/README.md)
 serializes ASDM's cached identity after board-info collection. It trims trailing
 padding, joins the product name and revision with one space, then appends

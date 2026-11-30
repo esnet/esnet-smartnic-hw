@@ -427,13 +427,11 @@ module xilinx_aved_adapter_unit_test;
             `FAIL_UNLESS(addr + 3 + int'(size) <= limit);
             if ({lo, hi} == "PN" || {lo, hi} == "SN") begin
                 expected = {lo, hi} == "PN" ? "V80 A1" : "V80-0123456789";
-                `FAIL_UNLESS_EQUAL(int'(size), expected.len() + 1);
+                `FAIL_UNLESS_EQUAL(int'(size), expected.len());
                 for (int i = 0; i < expected.len(); i++) begin
                     vpd_agents[pf].read_byte(addr + 3 + i, value);
                     `FAIL_UNLESS_EQUAL(value, expected.getc(i));
                 end
-                vpd_agents[pf].read_byte(addr + 3 + expected.len(), value);
-                `FAIL_UNLESS_EQUAL(value, 0);
                 if ({lo, hi} == "PN") found_name = 1;
                 else                  found_serial = 1;
             end

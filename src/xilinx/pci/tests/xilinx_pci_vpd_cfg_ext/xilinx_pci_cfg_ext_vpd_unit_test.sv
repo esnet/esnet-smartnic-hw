@@ -442,7 +442,11 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
         `SVTEST_END
 
         `SVTEST(sn_check)
+`ifdef ONS_VPD
             localparam byte EXP_SN [13] = "50121119CSPM\0";
+`else
+            localparam byte EXP_SN [12] = "50121119CSPM";
+`endif
             bit compare_ok;
             vpd_t vpd;
             vpd_r_t vpd_r;

@@ -47,9 +47,11 @@ for the firmware register map.
 `xilinx_alveo_usplus_card_info` combines static card attributes with the
 dynamic CMS card-info cache and supplies the common `xilinx_alveo_vpd`
 service. Static attributes include flash/CMS BAR2 offsets `0x220000` and
-`0x240000`, encoded as null-terminated `VF`/`VC` records. Dynamic attributes
-include the card name, serial number and controller version. The provider
-retains the full 255-byte CMS cache; its combined stream uses nine-bit
+`0x240000`, encoded as null-terminated `VF`/`VC` values in the internal
+card-info TLVs. The common VPD formatter removes trailing NULs from these and
+the CMS-provided text when constructing host-visible, length-delimited records.
+Dynamic attributes include the card name, serial number and controller version.
+The provider retains the full 255-byte CMS cache; its combined stream uses nine-bit
 lengths and addresses.
 
 Product/application identity, build ID, Git repository/hash and build time

@@ -49,6 +49,15 @@ include flash/CMS register offsets (`VF`, `VC`), card name (`PN`), serial number
 (`SN`) and controller version (`RM`).
 External writes are ignored; out-of-range byte reads return `0xff`.
 
+The product ID and textual keyword values are length-delimited, without an
+appended NUL terminator. Static text uses its parameter-derived byte length.
+For card-specific records the formatter inspects the value from the end and
+excludes all trailing NULs before checking output capacity and writing its
+length and bytes. The source TLV length and offsets are unchanged. Values
+without a trailing NUL are copied in full; internal NULs, spaces and other
+non-NUL bytes are preserved. An all-NUL value emits a zero-length keyword.
+Checksum (`RV`) padding remains binary zero-filled data.
+
 `CLK_FREQ_HZ` must match the interface clock and be a positive multiple of
 1000 Hz (default 50 MHz). Both elapsed initialization time and the watchdog
 use this frequency in synthesis and simulation.

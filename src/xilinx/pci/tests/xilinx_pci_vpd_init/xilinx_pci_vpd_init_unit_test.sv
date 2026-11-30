@@ -87,12 +87,11 @@ module xilinx_pci_vpd_init_unit_test;
     endtask
 
     task check_value(input byte value[], input string expected);
-        `FAIL_UNLESS_EQUAL(value.size(), expected.len()+1);
-        if (value.size() == expected.len()+1) begin
+        `FAIL_UNLESS_EQUAL(value.size(), expected.len());
+        if (value.size() == expected.len()) begin
             for (int i = 0; i < expected.len(); i++) begin
                 `FAIL_UNLESS_EQUAL(value[i], expected.getc(i));
             end
-            `FAIL_UNLESS_EQUAL(value[expected.len()], 0);
         end
     endtask
 
@@ -128,6 +127,37 @@ module xilinx_pci_vpd_init_unit_test;
         cms_offset = vpd_r_get_record_value(records, "VC");
         `FAIL_UNLESS_EQUAL(flash_offset.size(), 0);
         `FAIL_UNLESS_EQUAL(cms_offset.size(), 0);
+    endtask
+
+    task automatic check_dynamic_value(input byte payload[], input byte expected[]);
+        vpd_t image;
+        vpd_r_t records;
+        byte value[];
+        bit found_name = 0;
+        card_info_mem[0] = 8'h27;
+        card_info_mem[1] = byte'(payload.size());
+        foreach (payload[i]) card_info_mem[2+i] = payload[i];
+        card_info_len = 9'(2 + payload.size());
+        card_info_vld = 1;
+        wait(init_done[2] || init_error[2]);
+        `FAIL_UNLESS(init_done[2]);
+        `FAIL_IF(init_error[2] || init_timeout[2]);
+        agents[2].read();
+        `FAIL_UNLESS(agents[2].is_valid());
+        image = agents[2].get_vpd();
+        records = vpd_parse_vpd_r(image);
+        `FAIL_UNLESS(records.valid && records.checksum_ok);
+        foreach (records.records[i]) begin
+            if (records.records[i].name == "PN") found_name = 1;
+        end
+        `FAIL_UNLESS(found_name);
+        value = vpd_r_get_record_value(records, "PN");
+        `FAIL_UNLESS_EQUAL(value.size(), expected.size());
+        if (value.size() == expected.size()) begin
+            foreach (expected[i]) begin
+                `FAIL_UNLESS_EQUAL(value[i], expected[i]);
+            end
+        end
     endtask
 
     `SVUNIT_TESTS_BEGIN
@@ -190,11 +220,12 @@ module xilinx_pci_vpd_init_unit_test;
             // This record fits its input buffer but exceeds VPD storage capacity.
             card_info_mem[0] = 'h27;
             card_info_mem[1] = 249;
+            for (int i = 0; i < 249; i++) card_info_mem[2+i] = "K";
             card_info_len = 251;
             card_info_vld = 1;
-            wait(init_error[1]);
-            `FAIL_IF(init_timeout[1] || init_done[1]);
-            check_static(1);
+            wait(init_error[2]);
+            `FAIL_IF(init_timeout[2] || init_done[2]);
+            check_static(2);
         `SVTEST_END
 
         `SVTEST(early_read_and_reset_recovery)
@@ -242,10 +273,10 @@ module xilinx_pci_vpd_init_unit_test;
             byte name[];
             // PN consumes 251 bytes, leaving exactly RV + checksum + end.
             card_info_mem[0] = 8'h27;
-            card_info_mem[1] = 248;
-            for (int i = 0; i < 247; i++) card_info_mem[2+i] = "K";
-            card_info_mem[249] = 0;
-            card_info_len = 250;
+            card_info_mem[1] = 249;
+            for (int i = 0; i < 248; i++) card_info_mem[2+i] = "K";
+            card_info_mem[250] = 0;
+            card_info_len = 251;
             card_info_vld = 1;
             wait(init_done[2] || init_error[2]);
             `FAIL_UNLESS(init_done[2]);
@@ -258,11 +289,80 @@ module xilinx_pci_vpd_init_unit_test;
             name = vpd_r_get_record_value(records, "PN");
             `FAIL_UNLESS_EQUAL(name.size(), 248);
             if (name.size() == 248) begin
-                for (int i = 0; i < 247; i++) begin
+                foreach (name[i]) begin
                     `FAIL_UNLESS_EQUAL(name[i], 8'h4b);
                 end
-                `FAIL_UNLESS_EQUAL(name[247], 0);
             end
+        `SVTEST_END
+
+        `SVTEST(single_trailing_nul)
+            check_dynamic_value('{"V", "8", "0", 0}, '{"V", "8", "0"});
+        `SVTEST_END
+
+        `SVTEST(multiple_trailing_nuls)
+            check_dynamic_value('{"V", "8", "0", 0, 0, 0}, '{"V", "8", "0"});
+        `SVTEST_END
+
+        `SVTEST(already_length_delimited)
+            check_dynamic_value('{"V", "8", "0"}, '{"V", "8", "0"});
+        `SVTEST_END
+
+        `SVTEST(all_nul_value)
+            check_dynamic_value('{0, 0, 0}, '{});
+        `SVTEST_END
+
+        `SVTEST(single_nul_value)
+            check_dynamic_value('{0}, '{});
+        `SVTEST_END
+
+        `SVTEST(only_trailing_nuls_are_trimmed)
+            // Internal NULs, spaces and non-NUL bytes are preserved.
+            check_dynamic_value('{"V", 0, "8", "0", " ", 8'hff, 0},
+                                '{"V", 0, "8", "0", " ", 8'hff});
+        `SVTEST_END
+
+        `SVTEST(multiple_records_keep_source_offsets)
+            vpd_t image;
+            vpd_r_t records;
+            byte payload[] = '{8'h27, 6, "V", "8", "0", 0, 0, 0,
+                               8'h21, 4, "S", "N", 0, 0};
+            foreach (payload[i]) card_info_mem[i] = payload[i];
+            card_info_len = 9'(payload.size());
+            card_info_vld = 1;
+            wait(init_done[2] || init_error[2]);
+            `FAIL_UNLESS(init_done[2]);
+            `FAIL_IF(init_error[2] || init_timeout[2]);
+            agents[2].read();
+            `FAIL_UNLESS(agents[2].is_valid());
+            image = agents[2].get_vpd();
+            records = vpd_parse_vpd_r(image);
+            `FAIL_UNLESS(records.valid && records.checksum_ok);
+            check_record(records, "PN", "V80");
+            check_record(records, "SN", "SN");
+        `SVTEST_END
+
+        `SVTEST(record_fits_after_trimming)
+            byte payload[] = new[255];
+            byte expected[] = new[248];
+            foreach (expected[i]) expected[i] = "K";
+            foreach (payload[i]) payload[i] = i < 248 ? "K" : 0;
+            check_dynamic_value(payload, expected);
+        `SVTEST_END
+
+        `SVTEST(stalled_trimming_read)
+            card_info_mem[0] = 8'h27;
+            card_info_mem[1] = 4;
+            card_info_mem[2] = "V";
+            card_info_len = 6;
+            card_info_vld = 1;
+            // Withhold the response to the first trailing-byte inspection.
+            wait(card_info_rd[2] && card_info_rd_addr[2] == 5);
+            @(negedge clk);
+            stall_reads = 1;
+            wait(init_error[2]);
+            `FAIL_UNLESS(init_timeout[2]);
+            `FAIL_IF(init_done[2]);
+            check_static(2);
         `SVTEST_END
 
         `SVTEST(read_only_and_out_of_range)
