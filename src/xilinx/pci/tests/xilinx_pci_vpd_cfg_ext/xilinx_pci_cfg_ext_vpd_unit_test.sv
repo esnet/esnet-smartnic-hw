@@ -68,7 +68,7 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
     pci_vpd_intf vpd_if (.clk(cms_clk));
 
 `ifdef ONS_VPD
-    xilinx_cms_cardinfo_fetch_fsm DUT0(.abort(1'b0), .*);
+    xilinx_cms_cardinfo_fetch_fsm DUT0(.error_fetch_timeout(), .*);
 `else
     logic cms_card_info_vld;
     logic [7:0] cms_card_info_len;
@@ -442,11 +442,7 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
         `SVTEST_END
 
         `SVTEST(sn_check)
-`ifdef ONS_VPD
-            localparam byte EXP_SN [13] = "50121119CSPM\0";
-`else
             localparam byte EXP_SN [12] = "50121119CSPM";
-`endif
             bit compare_ok;
             vpd_t vpd;
             vpd_r_t vpd_r;

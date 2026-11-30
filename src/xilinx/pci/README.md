@@ -34,7 +34,9 @@ make -C src/xilinx/pci/tests/xilinx_pci_vpd_cfg_ext ONS_VPD=1
 ```
 
 The default tests use `xilinx_pci_vpd` and the CMS model. `ONS_VPD=1` selects
-both the ONS bridge and image builder. The suites exercise byte enables,
+both the ONS bridge and image builder, using the CMS fetch component and model
+as the card-info fixture. Both image builders emit length-delimited text.
+The suites exercise byte enables,
 function isolation, unsupported functions, burst writes, concurrent reads
 and reset recovery.
 
@@ -104,4 +106,13 @@ Run the image and initialization suites with:
 ```sh
 make -C src/xilinx/pci/tests/xilinx_pci_vpd
 make -C src/xilinx/pci/tests/xilinx_pci_vpd_init
+```
+
+The independent ONS image builder has direct cache/formatter tests for source
+TLV preservation, trailing-NUL removal, empty values, delayed responses,
+checksums, static fallback and its 128-byte output-capacity boundary:
+
+```sh
+make -C src/xilinx/pci/ons/tests/system_config_vpd
+make -C src/xilinx/pci/ons/build/system_config_vpd
 ```
