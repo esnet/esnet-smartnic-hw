@@ -212,13 +212,11 @@ Smartnic Loop Performance - HdrLen 64 - Both Ports - 1472B Pkts
 # GTM PRBS Tests
 # ----------------------------
 GTM PRBS Test - GTM0
-    Skip If    ${VERSAL}
     IF    ${VERSAL}
         GTM PRBS Test    dev=${dev}    inst_name=gtm0    prbs_sel=${5}
     END
 
 GTM PRBS Test - GTM1
-    Skip If    ${VERSAL}
     IF    ${VERSAL}
         GTM PRBS Test    dev=${dev}    inst_name=gtm1    prbs_sel=${5}
     END
