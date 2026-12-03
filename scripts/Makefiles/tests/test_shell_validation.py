@@ -426,7 +426,9 @@ fi
                         self.assertIn(f'--waiver-input "cmac_{n}={tmp}/build/out/smartnic/xilinx/cmac/ip/xilinx_cmac_{n}/xilinx_cmac_{n}.dcp"', result.stdout)
                     self.assertIn("cfg/validation/usplus.json", result.stdout)
                     self.assertIn('--waiver-ref "ltlib_v1_0_3_all_typeA=', result.stdout)
+                    self.assertNotIn('--waiver-ref "xilinx_aved=', result.stdout)
                 else:
+                    self.assertIn(f'--waiver-ref "xilinx_aved={REPO}/src/xilinx/alveo/versal/bd/xilinx_aved.waivers.xdc"', result.stdout)
                     self.assertNotIn("--waiver-input", result.stdout)
                     self.assertNotIn("cfg/validation/usplus.json", result.stdout)
                     self.assertNotIn("ltlib_v1_0_3_all_typeA", result.stdout)

@@ -23,6 +23,7 @@ SRC_LIST_FILES =
 #   (see $SCRIPTS_ROOT/Makefiles/templates/dependencies.mk)
 # ----------------------------------------------------
 SUBCOMPONENTS = \
+    util.rtl@common \
     sync.rtl@common \
     axi4l.rtl@common \
     axi4s.rtl@common \

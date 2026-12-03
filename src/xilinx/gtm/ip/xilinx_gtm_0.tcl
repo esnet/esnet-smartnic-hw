@@ -6,6 +6,7 @@ set_property -dict [list \
   CONFIG.NO_OF_QUADS           {1} \
   CONFIG.NO_OF_INTERFACE       {1} \
   CONFIG.GT_TYPE               {GTM} \
+  CONFIG.MASTER_RESET_EN       {true} \
   CONFIG.ENABLE_REG_INTERFACE  {true} \
   CONFIG.REG_CONF_INTF         {AXI_LITE} \
   CONFIG.INTF0_PRESET          {GTM-PAM4_Ethernet_53G} \

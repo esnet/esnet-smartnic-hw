@@ -93,7 +93,15 @@ The shell adapter supplies the generated CMAC checkpoints through
 V80 builds select `av80.json` for the reviewed CPM5 dedicated-GT
 constant-clock coverage exception. Its scope and vendor timing rationale
 are documented with the [AVED block design integration](../../src/xilinx/alveo/versal/bd/README.md#cpm5-dedicated-gt-coverage-waiver).
-It does not waive ordinary unconstrained endpoints or DCMAC findings.
+It does not waive ordinary unconstrained endpoints. The same file separately
+accepts the four reviewed DCMAC GT clock-buffer clear coverage pins, as described
+in the [DCMAC integration](../../src/xilinx/dcmac/README.md#gt-clock-buffer-clear-coverage).
+Measured pulse-width timing failures remain enforced.
+
+Native Versal builds also register a reference-scoped `xilinx_aved` CDC-10
+waiver for the armed hot-reset GPIO status input. Its exact endpoints and
+software protocol are documented with the
+[AVED integration](../../src/xilinx/alveo/versal/bd/README.md#armed-hot-reset-gpio-cdc-waiver).
 
 Native UltraScale+ and Versal builds register the library's `fifo_core`,
 `sync_ctr`, and `sync_bus` waivers. Their scopes and protocol requirements

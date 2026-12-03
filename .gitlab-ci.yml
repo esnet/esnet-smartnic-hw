@@ -29,6 +29,8 @@ variables:
     - if [ $RANDOMIZE_SEED -gt 0 ]; then export SEED=$RANDOM; fi
     - echo "Running pipeline with SEED $SEED..."
   variables:
+    # Vendor create_waiver commands use USER when -user is omitted.
+    USER: gitlab-ci
     XILINXD_LICENSE_FILE: "2100@dmv.es.net"
     # Required to keep click python module happy
     LC_ALL: C.UTF-8

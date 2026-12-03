@@ -61,7 +61,8 @@ CONSTRAINTS_XDC_IMPL += \
     $(abspath $(__VSB_SHELL_BOARD_DIR)/impl.pins.xdc) \
     $(abspath $(__VSB_SHELL_BOARD_DIR)/impl.smartnic.xdc) \
     $(abspath $(__VSB_SHELL_BOARD_DIR)/impl.xdc) \
-    $(abspath $(__VSB_SHELL_BOARD_DIR)/timing.xdc)
+    $(abspath $(__VSB_SHELL_BOARD_DIR)/timing.xdc) \
+    $(abspath $(SMARTNIC_ROOT)/src/xilinx/dcmac/ip/xilinx_dcmac_0.reset.xdc)
 
 IMPL_HOOK_TCL_FILES += $(abspath $(wildcard $(__VSB_SHELL_BOARD_DIR)/*.tcl))
 
