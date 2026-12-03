@@ -37,6 +37,7 @@ GT Loop Performance - App Bypass Mode - Both Ports - 1472B Pkts
 # HdrLen 0 Tests (no hdr split-join)
 # ----------------------------
 GT Loop Performance - HdrLen 0 - Both Ports - 64B Pkts
+    Hdr Length Config    dev=${dev}    length=${0}
     IF    ${VERSAL}
         # Limited by p4_bypass_mux throughput.
         # Max internal data rate = 350MHz x 512b = 179200 Mbps (shared through p4_bypass_mux)
@@ -56,6 +57,7 @@ GT Loop Performance - HdrLen 0 - Both Ports - 1472B Pkts
 # Max CMAC pkt rate = 14.946 Mpps / 2 ports = 7.473 Mpps
 # Max CMAC data rate = 7.473 Mpps x ((1472+4+20)x8) bpp = 89437 Gbps.
     Skip If    ${VERSAL}
+    Hdr Length Config    dev=${dev}    length=${0}
     Performance Test     dev=${dev}    port=${2}    num=${15}     size=${1472}    mpps=${7.473}    gbps=${89437}     gt=${True}
 
 
@@ -99,10 +101,6 @@ GT Loop Performance - HdrLen 64 - Both Ports - 1472B Pkts
 
 
 
-
-
-
-
 # Smartnic Loopback Performance Tests
 # i.e. performance tests targets with smartnic cmac loopback enabled (gt=False).
 
@@ -141,6 +139,7 @@ Smartnic Loop Performance - App Bypass Mode - Both Ports - 1472B Pkts
 # ----------------------------
 Smartnic Loop Performance - HdrLen 0 - Both Ports - 64B Pkts
     # Limited by p4_bypass_mux throughput.
+    Hdr Length Config    dev=${dev}    length=${0}
     IF    ${VERSAL}
         # Max internal data rate = 350MHz x 512b = 179200 Mbps (shared through p4_bypass_mux)
         # Max internal pkt rate = 179200 Mbps / (64x8) bpp = 350 Mpps (shared through p4_bypass_mux).
@@ -157,6 +156,7 @@ Smartnic Loop Performance - HdrLen 0 - Both Ports - 64B Pkts
 
 Smartnic Loop Performance - HdrLen 0 - Both Ports - 1472B Pkts
     # Limited by p4_bypass_mux throughput.
+    Hdr Length Config    dev=${dev}    length=${0}
     IF    ${VERSAL}
         # Max internal pkt rate = 179200 Mbps / (1472x8) bpp = 15.2174 Mpps (shared through p4_bypass_mux).
         # Max port pkt rate = 15.2174 Mpps / 2 ports = 7.6087 Mpps
@@ -203,4 +203,22 @@ Smartnic Loop Performance - HdrLen 64 - Both Ports - 1472B Pkts
         Performance Test     dev=${dev}    port=${2}    num=${15}     size=${1472}    mpps=${15.2}     gbps=${182122}
     ELSE
         Performance Test     dev=${dev}    port=${2}    num=${15}     size=${1472}    mpps=${14.0}     gbps=${167671}
+    END
+
+
+
+
+# ----------------------------
+# GTM PRBS Tests
+# ----------------------------
+GTM PRBS Test - GTM0
+    Skip If    ${VERSAL}
+    IF    ${VERSAL}
+        GTM PRBS Test    dev=${dev}    inst_name=gtm0    prbs_sel=${5}
+    END
+
+GTM PRBS Test - GTM1
+    Skip If    ${VERSAL}
+    IF    ${VERSAL}
+        GTM PRBS Test    dev=${dev}    inst_name=gtm1    prbs_sel=${5}
     END
