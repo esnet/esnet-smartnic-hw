@@ -47,6 +47,8 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
     logic             card_info_rd_vld;
 `else
     xilinx_alveo_cardinfo_intf card_info_if (.clk(cms_clk));
+    xilinx_alveo_cardinfo_field_intf field_if (.clk(cms_clk));
+    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if(card_info_if), .field_if);
 `endif
 
     logic             vpd_req;
@@ -126,7 +128,7 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
 `else
         .vpd_if,
         .init_timeout(),
-        .card_info_if,
+        .field_if,
 `endif
         .srst(cms_srst),
         .*

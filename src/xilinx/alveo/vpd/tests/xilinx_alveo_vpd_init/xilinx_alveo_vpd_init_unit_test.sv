@@ -4,11 +4,13 @@
 module xilinx_alveo_vpd_init_unit_test;
     import svunit_pkg::svunit_testcase;
     import pci_vpd_verif_pkg::*;
+    import xilinx_alveo_cardinfo_pkg::*;
 
     string name = "xilinx_alveo_vpd_init_ut";
     svunit_testcase svunit_ut;
     logic clk;
     logic srst;
+    logic provider_srst;
     logic card_info_vld;
     logic card_info_error;
     logic [8:0] card_info_len;
@@ -18,15 +20,21 @@ module xilinx_alveo_vpd_init_unit_test;
     logic [2:0][13:0] init_time_ms;
     pci_vpd_intf vpd_if[3](.clk(clk));
     xilinx_alveo_cardinfo_intf card_info_if[3](.clk(clk));
+    xilinx_alveo_cardinfo_field_intf field_if[3](.clk(clk));
     pci_vpd_intf_agent agents[3];
 
     `SVUNIT_CLK_GEN(clk, 5ns);
 
     for (genvar g = 0; g < 3; g++) begin : g__vpd
-        assign card_info_if[g].srst = srst;
+        assign card_info_if[g].srst = srst || provider_srst;
         assign card_info_if[g].vld = card_info_vld;
         assign card_info_if[g].error = card_info_error;
         assign card_info_if[g].len = card_info_len;
+
+        xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
+            .cache_if ( card_info_if[g] ),
+            .field_if ( field_if[g] )
+        );
 
         xilinx_alveo_vpd_image #(
             .CLK_FREQ_HZ(4000), // Four cycles per reported ms for these tests.
@@ -43,10 +51,10 @@ module xilinx_alveo_vpd_init_unit_test;
             .init_done(init_done[g]), .init_error(init_error[g]),
             .init_timeout(init_timeout[g]), .init_early_read(init_early_read[g]),
             .init_time_ms(init_time_ms[g]), .init_done_mask(1'b0),
-            .card_info_if(card_info_if[g])
+            .field_if(field_if[g])
         );
         always @(posedge clk) begin
-            card_info_if[g].rd_vld <= !srst && !stall_reads && card_info_if[g].rd;
+            card_info_if[g].rd_vld <= !card_info_if[g].srst && !stall_reads && card_info_if[g].rd;
             if (card_info_if[g].rd && card_info_if[g].rd_addr < 511)
                 card_info_if[g].rd_data <= card_info_mem[card_info_if[g].rd_addr];
             else card_info_if[g].rd_data <= 'x;
@@ -73,6 +81,7 @@ module xilinx_alveo_vpd_init_unit_test;
     task setup();
         svunit_ut.setup();
         srst = 1;
+        provider_srst = 0;
         card_info_vld = 0;
         card_info_error = 0;
         card_info_len = 0;
@@ -311,6 +320,10 @@ module xilinx_alveo_vpd_init_unit_test;
             check_dynamic_value('{0, 0, 0}, '{});
         `SVTEST_END
 
+        `SVTEST(zero_length_value)
+            check_dynamic_value('{}, '{});
+        `SVTEST_END
+
         `SVTEST(single_nul_value)
             check_dynamic_value('{0}, '{});
         `SVTEST_END
@@ -349,13 +362,13 @@ module xilinx_alveo_vpd_init_unit_test;
             check_dynamic_value(payload, expected);
         `SVTEST_END
 
-        `SVTEST(stalled_trimming_read)
+        `SVTEST(stalled_field_value)
             card_info_mem[0] = 8'h27;
             card_info_mem[1] = 4;
             card_info_mem[2] = "V";
             card_info_len = 6;
             card_info_vld = 1;
-            // Withhold the response to the first trailing-byte inspection.
+            // Withhold the response to the final byte of the field.
             wait(card_info_if[2].rd && card_info_if[2].rd_addr == 5);
             @(negedge clk);
             stall_reads = 1;
@@ -363,6 +376,114 @@ module xilinx_alveo_vpd_init_unit_test;
             `FAIL_UNLESS(init_timeout[2]);
             `FAIL_IF(init_done[2]);
             check_static(2);
+        `SVTEST_END
+
+        `SVTEST(only_unknown_fields)
+            card_info_mem[0] = 8'h7e;
+            card_info_mem[1] = 0;
+            card_info_len = 2;
+            card_info_vld = 1;
+            wait(field_if[2].rsp_valid);
+            `FAIL_UNLESS_EQUAL(field_if[2].rsp_status, FIELD_ABSENT);
+            `FAIL_UNLESS_EQUAL(field_if[2].rsp_len, 0);
+            wait(init_done[2] || init_error[2]);
+            `FAIL_UNLESS(init_done[2]);
+            check_static(2);
+        `SVTEST_END
+
+        `SVTEST(first_duplicate_field_wins)
+            vpd_t image;
+            vpd_r_t records;
+            byte payload[] = '{CARD_INFO_KEY__CARD_SN, 1, "A",
+                               CARD_INFO_KEY__CARD_SN, 1, "B"};
+            foreach (payload[i]) card_info_mem[i] = payload[i];
+            card_info_len = 9'(payload.size());
+            card_info_vld = 1;
+            wait(init_done[2] || init_error[2]);
+            `FAIL_UNLESS(init_done[2]);
+            agents[2].read();
+            image = agents[2].get_vpd();
+            records = vpd_parse_vpd_r(image);
+            `FAIL_UNLESS(records.valid && records.checksum_ok);
+            check_record(records, "SN", "A");
+        `SVTEST_END
+
+        `SVTEST(truncated_tlv_header)
+            card_info_mem[0] = CARD_INFO_KEY__CARD_SN;
+            card_info_len = 1;
+            card_info_vld = 1;
+            wait(field_if[2].rsp_valid);
+            `FAIL_UNLESS_EQUAL(field_if[2].rsp_status, FIELD_ERROR);
+            `FAIL_IF(card_info_if[2].rd);
+            wait(init_error[2] || init_done[2]);
+            `FAIL_UNLESS(init_error[2]);
+            `FAIL_IF(init_timeout[2]);
+        `SVTEST_END
+
+        `SVTEST(malformed_record_after_requested_field)
+            byte payload[] = '{CARD_INFO_KEY__FLASH_REG_OFFSET, 2, "A", "B",
+                               CARD_INFO_KEY__CARD_SN, 10, "C", "D"};
+            foreach (payload[i]) card_info_mem[i] = payload[i];
+            card_info_len = 9'(payload.size());
+            card_info_vld = 1;
+            wait(field_if[2].rsp_valid);
+            `FAIL_UNLESS_EQUAL(field_if[2].rsp_status, FIELD_ERROR);
+            `FAIL_UNLESS_EQUAL(field_if[2].rsp_len, 0);
+            wait(init_error[2] || init_done[2]);
+            `FAIL_UNLESS(init_error[2]);
+            `FAIL_IF(init_timeout[2]);
+            check_static(2);
+        `SVTEST_END
+
+        `SVTEST(provider_reset_during_lookup)
+            stall_reads = 1;
+            card_info_mem[0] = CARD_INFO_KEY__CARD_SN;
+            card_info_mem[1] = 0;
+            card_info_len = 2;
+            card_info_vld = 1;
+            wait(card_info_if[2].rd);
+            @(negedge clk);
+            provider_srst = 1;
+            card_info_vld = 0;
+            repeat (4) @(negedge clk);
+            `FAIL_UNLESS(init_error[2]);
+            `FAIL_IF(init_done[2] || init_timeout[2] || field_if[2].rsp_valid);
+            check_static(2);
+        `SVTEST_END
+
+        `SVTEST(provider_reset_during_field_reply)
+            byte payload[] = '{CARD_INFO_KEY__FLASH_REG_OFFSET, 3, "A", "B", "C"};
+            foreach (payload[i]) card_info_mem[i] = payload[i];
+            card_info_len = 9'(payload.size());
+            card_info_vld = 1;
+            wait(field_if[2].data_valid);
+            @(negedge clk);
+            provider_srst = 1;
+            card_info_vld = 0;
+            repeat (4) @(negedge clk);
+            `FAIL_UNLESS(init_error[2]);
+            `FAIL_IF(init_done[2] || init_timeout[2] || field_if[2].data_valid);
+            provider_srst = 0;
+            card_info_vld = 1;
+            check_static(2);
+            `FAIL_UNLESS(init_error[2]);
+        `SVTEST_END
+
+        `SVTEST(provider_reset_preserves_completed_image)
+            vpd_t image;
+            vpd_r_t records;
+            check_dynamic_value('{"V", "8", "0"}, '{"V", "8", "0"});
+            @(negedge clk);
+            provider_srst = 1;
+            card_info_vld = 0;
+            repeat (4) @(negedge clk);
+            `FAIL_UNLESS(init_done[2]);
+            `FAIL_IF(init_error[2]);
+            agents[2].read();
+            image = agents[2].get_vpd();
+            records = vpd_parse_vpd_r(image);
+            `FAIL_UNLESS(records.valid && records.checksum_ok);
+            check_record(records, "PN", "V80");
         `SVTEST_END
 
         `SVTEST(read_only_and_out_of_range)

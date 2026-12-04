@@ -27,6 +27,7 @@ module xilinx_alveo_vpd
     // Signals and interfaces
     // =========================================================================
     pci_vpd_intf vpd_if (.clk(clk));
+    xilinx_alveo_cardinfo_field_intf field_if (.clk(clk));
     axi4l_intf axil_regs ();
     xilinx_alveo_vpd_reg_intf reg_if ();
     logic init_done;
@@ -66,6 +67,11 @@ module xilinx_alveo_vpd
     // =========================================================================
     // VPD image construction
     // =========================================================================
+    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
+        .cache_if ( card_info_if ),
+        .field_if
+    );
+
     xilinx_alveo_vpd_image #(
         .CLK_FREQ_HZ          ( CLK_FREQ_HZ ),
         .CARD_INFO_EN         ( CARD_INFO_EN ),
@@ -84,7 +90,7 @@ module xilinx_alveo_vpd
         .init_early_read      ( init_early_read ),
         .init_time_ms         ( init_time_ms ),
         .init_done_mask       ( reg_if.control.init_done_mask ),
-        .card_info_if
+        .field_if
     );
 
     // =========================================================================

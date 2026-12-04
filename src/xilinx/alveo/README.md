@@ -39,7 +39,32 @@ the 100 MHz VPD domain. US+ supplies cached CMS identity and static card
 attributes at 50 MHz. Versal supplies an RPU-published card-info cache at
 100 MHz. Providers own acquisition timeouts, cleanup and resource release;
 the VPD watchdog selects static fallback independently if a provider does
-not respond. There is no consumer cancellation signal.
+not respond. The byte-cache transport does not provide consumer cancellation.
+
+## Card-info field interface
+
+The VPD service places `xilinx_alveo_cardinfo_lookup` on the VPD side of
+the byte-cache clock crossing. The UltraScale+ and Versal providers
+publish their existing TLV snapshots. The lookup indexes the first
+occurrence of each recognized field and skips unknown keys. It checks
+every record boundary before replying, so a truncated header or value
+anywhere in the snapshot produces an error.
+
+The lookup and image builder use `xilinx_alveo_cardinfo_field_intf` in the
+same clock domain. The provider holds a published snapshot or an
+acquisition error until reset. After `published` asserts, the image
+builder pulses `req` with a field code and waits for `rsp_valid`. A
+`FIELD_FOUND` reply provides the length and then sends exactly that many
+bytes, in order, on cycles with `data_valid`. The consumer accepts every
+valid byte and issues its next request after the reply completes. A
+zero-length found field, `FIELD_ABSENT` and `FIELD_ERROR` finish with
+the response header and carry no value bytes.
+
+Provider reset clears the index and aborts any pending lookup or value
+reply. VPD waits for publication if its build has yet to start. A reset
+during a build selects static fallback and sets `init_error`. A completed
+image stays available until the VPD initialization reset. The BAR2
+diagnostic continues to report the byte cache's aggregate length.
 
 ## Registers
 
@@ -69,25 +94,21 @@ External writes are ignored; out-of-range byte reads return `0xff`.
 
 The product ID and textual keyword values are length-delimited, without an
 appended NUL terminator. Static text uses its parameter-derived byte length.
-For card-specific records the formatter inspects the value from the end and
-excludes all trailing NULs before checking output capacity and writing its
-length and bytes. The source TLV length and offsets are unchanged. Values
-without a trailing NUL are copied in full; internal NULs, spaces and other
-non-NUL bytes are preserved. An all-NUL value emits a zero-length keyword.
+For card-specific records the formatter buffers the value and excludes all
+trailing NULs before checking output capacity and writing its length and
+bytes. Values without a trailing NUL are copied in full. The formatter
+preserves internal NULs, spaces and other non-NUL bytes. An all-NUL value emits a zero-length keyword.
 Checksum (`RV`) padding remains binary zero-filled data.
 
 `CLK_FREQ_HZ` must match the interface clock and be a positive multiple of
 1000 Hz (default 50 MHz). Both elapsed initialization time and the watchdog
 use this frequency in synthesis and simulation.
 
-With `CARD_INFO_EN=1` (the default), initialization consumes the card-info
-TLV stream over `xilinx_alveo_cardinfo_intf`. The card-info and VPD interfaces
-share a clock. The explicit `srst` input controls image initialization.
-`card_info_if.vld` indicates that the length and buffer are available. Each
-`card_info_if.rd` requests one byte and requires a `card_info_if.rd_vld`
-response. A valid static image is available while fetching or parsing the
-buffer. Successful construction publishes the completed image and asserts
-`init_done`.
+With `CARD_INFO_EN=1` (the default), initialization requests the VPD fields
+from the published card-info snapshot. A valid static image is available
+throughout initialization. A successful build publishes the completed
+image and asserts `init_done`. If a well-formed snapshot contains none
+of the requested fields, initialization completes with the static image.
 
 The card-info length and byte address are nine bits, supporting up to 511
 input bytes. Each TLV has an eight-bit key, eight-bit value length and value
@@ -95,17 +116,19 @@ bytes. Supported keys are `0x27` (card name), `0x21` (serial number), `0x28`
 (controller version), `0xf0` (flash register offset) and `0xf1` (CMS register
 offset). Offset values contain the complete null-terminated text for `VF`
 and `VC`, including the label and hexadecimal offset. Missing keys are
-omitted. The completed image reserves 256 bytes for card records, checksum,
+omitted. A present field with zero value bytes emits a zero-length keyword.
+The completed image reserves 256 bytes for card records, checksum,
 padding and end tag; records exceeding that capacity select static fallback.
 
 The static image contains no card-specific records, including `VF`/`VC`.
 This applies during acquisition, in static-only mode, on initialization
 failure and when diagnostic masking selects the static image.
 
-`card_info_if.error`, malformed/oversized data, or expiry of
-`CARD_INFO_TIMEOUT_MS` terminates initialization with `init_error` and retains
-the static image. The watchdog bounds the complete initialization, including
-missing byte responses, and also asserts sticky `init_timeout` on expiry.
+Provider failure, an interrupted field lookup, malformed or oversized data,
+or expiry of `CARD_INFO_TIMEOUT_MS` terminates initialization with
+`init_error` and retains the static image. The watchdog bounds the complete
+initialization, including missing byte responses. Expiry also sets sticky
+`init_timeout`.
 The default is 6000 ms; supported values are 1 through 16383 ms. Completion
 and error are terminal until `srst`, so late provider results cannot replace
 the selected image. A host reading across successful initialization should

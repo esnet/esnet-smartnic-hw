@@ -3,6 +3,21 @@ package xilinx_alveo_cardinfo_pkg;
     localparam int LEN_WID = 9;
     localparam int DATA_WID = 8;
 
+    typedef enum logic [2:0] {
+        FIELD_FLASH_REG_OFFSET,
+        FIELD_CMS_REG_OFFSET,
+        FIELD_CARD_NAME,
+        FIELD_CARD_SN,
+        FIELD_SC_VERSION,
+        FIELD_COUNT
+    } field_t;
+
+    typedef enum logic [1:0] {
+        FIELD_FOUND,
+        FIELD_ABSENT,
+        FIELD_ERROR
+    } field_status_t;
+
     // TLV keys in the published card-info buffer.
     localparam logic [7:0] CARD_INFO_KEY__CARD_SN    = 8'h21;
     localparam logic [7:0] CARD_INFO_KEY__CARD_NAME  = 8'h27;

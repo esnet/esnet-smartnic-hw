@@ -1,0 +1,30 @@
+// Single-outstanding lookup against a published card-info snapshot.
+interface xilinx_alveo_cardinfo_field_intf (
+    input logic clk
+);
+    import xilinx_alveo_cardinfo_pkg::*;
+
+    logic          srst;
+    logic          published;
+    logic          provider_error;
+    logic          req;
+    field_t        req_field;
+    logic          rsp_valid;
+    field_status_t rsp_status;
+    logic [7:0]    rsp_len;
+    logic          data_valid;
+    logic [7:0]    data;
+
+    // Pulse req after publication and after the prior reply completes. The
+    // header precedes the value. Only FOUND replies carry rsp_len data bytes.
+    // The consumer accepts every valid beat. Reset aborts the current reply.
+    modport provider (
+        input  clk, req, req_field,
+        output srst, published, provider_error, rsp_valid, rsp_status, rsp_len, data_valid, data
+    );
+
+    modport consumer (
+        input  clk, srst, published, provider_error, rsp_valid, rsp_status, rsp_len, data_valid, data,
+        output req, req_field
+    );
+endinterface : xilinx_alveo_cardinfo_field_intf
