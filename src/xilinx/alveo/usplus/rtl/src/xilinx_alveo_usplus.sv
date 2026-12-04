@@ -389,7 +389,7 @@ module xilinx_alveo_usplus
     assign card_info_clk = mgmt_clk_50mhz;
     assign card_info_if.srst = mgmt_srst;
 
-    xilinx_cms_cardinfo_fetch_fsm i_xilinx_cms_cardinfo_fetch_fsm (
+    xilinx_alveo_usplus_cms_cardinfo i_xilinx_alveo_usplus_cms_cardinfo (
         .cms_clk              ( mgmt_clk_50mhz ),
         .cms_srst             ( mgmt_srst ),
         .axil_from_controller ( axil_cms__50mhz ),
@@ -406,10 +406,10 @@ module xilinx_alveo_usplus
         .error_card_info_length
     );
 
-    xilinx_alveo_usplus_card_info #(
+    xilinx_alveo_usplus_vpd_cardinfo #(
         .FLASH_REG_OFFSET ( 32'h00220000 ),
         .CMS_REG_OFFSET   ( 32'h00240000 )
-    ) i_xilinx_alveo_usplus_card_info (
+    ) i_xilinx_alveo_usplus_vpd_cardinfo (
         .clk            ( mgmt_clk_50mhz ),
         .srst           ( mgmt_srst ),
         .source_vld     ( cms_card_info_vld ),

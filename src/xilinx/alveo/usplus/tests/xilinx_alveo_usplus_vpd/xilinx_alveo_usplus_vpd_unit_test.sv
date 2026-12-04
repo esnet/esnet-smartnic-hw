@@ -51,7 +51,7 @@ module xilinx_alveo_usplus_vpd_unit_test;
     logic [7:0] cms_card_info_rd_addr;
     logic [7:0] cms_card_info_rd_data;
     logic cms_card_info_rd_vld;
-    xilinx_cms_cardinfo_fetch_fsm #(.FETCH_TIMEOUT_CYCLES(20000)) i_xilinx_cms_cardinfo_fetch_fsm (
+    xilinx_alveo_usplus_cms_cardinfo #(.FETCH_TIMEOUT_CYCLES(20000)) i_xilinx_alveo_usplus_cms_cardinfo (
         .cms_clk              ( clk ),
         .cms_srst             ( srst ),
         .axil_from_controller ( cms_axil_from_controller ),
@@ -68,7 +68,7 @@ module xilinx_alveo_usplus_vpd_unit_test;
         .error_card_info_length
     );
 
-    xilinx_alveo_usplus_card_info #(
+    xilinx_alveo_usplus_vpd_cardinfo #(
         .FLASH_REG_OFFSET(32'h00220000),
         .CMS_REG_OFFSET(32'h00240000)
     ) i_card_info (

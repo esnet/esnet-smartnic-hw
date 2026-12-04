@@ -1,10 +1,10 @@
 `include "svunit_defines.svh"
 `define SVUNIT_TIMEOUT 100us
-module xilinx_alveo_usplus_card_info_unit_test;
+module xilinx_alveo_usplus_vpd_cardinfo_unit_test;
     import svunit_pkg::svunit_testcase;
     import xilinx_pci_pkg::*;
 
-    string name = "xilinx_alveo_usplus_card_info_ut";
+    string name = "xilinx_alveo_usplus_vpd_cardinfo_ut";
     svunit_testcase svunit_ut;
     logic clk;
     logic srst;
@@ -25,7 +25,7 @@ module xilinx_alveo_usplus_card_info_unit_test;
     `SVUNIT_CLK_GEN(clk, 5ns);
 
     for (genvar g = 0; g < 2; g++) begin : g__provider
-        xilinx_alveo_usplus_card_info #(
+        xilinx_alveo_usplus_vpd_cardinfo #(
             .FLASH_REG_OFFSET ( g == 0 ? 32'h00220000 : 32'h0 ),
             .CMS_REG_OFFSET   ( g == 0 ? 32'h00240000 : 32'hffffffff )
         ) DUT (
@@ -145,4 +145,4 @@ module xilinx_alveo_usplus_card_info_unit_test;
             `FAIL_IF(source_rd[0] || source_rd[1]);
         `SVTEST_END
     `SVUNIT_TESTS_END
-endmodule : xilinx_alveo_usplus_card_info_unit_test
+endmodule : xilinx_alveo_usplus_vpd_cardinfo_unit_test

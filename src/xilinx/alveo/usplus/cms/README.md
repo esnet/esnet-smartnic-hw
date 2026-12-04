@@ -6,7 +6,7 @@ the synthesized IP checkpoint.
 
 ## Card information acquisition
 
-`xilinx_cms_cardinfo_fetch_fsm` owns a 50 MHz CMS AXI-Lite interface during
+`xilinx_alveo_usplus_cms_cardinfo` owns a 50 MHz CMS AXI-Lite interface during
 startup. It debounces reset, starts the MicroBlaze, waits for firmware
 readiness, requests card information through the mailbox and caches up to
 255 bytes. It then holds the MicroBlaze in reset and forwards host AXI-Lite
@@ -30,5 +30,5 @@ VPD consumer.
 The fetch test runs the FSM against the CMS behavioral model.
 
 ```sh
-make -C src/xilinx/alveo/usplus/tests/xilinx_cms_cardinfo_fetch
+make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_cms_cardinfo
 ```

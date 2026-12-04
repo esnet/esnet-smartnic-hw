@@ -68,7 +68,7 @@ module xilinx_pci_vpd_unit_test;
     pci_vpd_intf vpd_if (.clk(cms_clk));
 
 `ifdef ONS_VPD
-    xilinx_cms_cardinfo_fetch_fsm DUT0(.error_fetch_timeout(), .*);
+    xilinx_alveo_usplus_cms_cardinfo DUT0(.error_fetch_timeout(), .*);
 `else
     logic cms_card_info_vld;
     logic [7:0] cms_card_info_len;
@@ -76,7 +76,7 @@ module xilinx_pci_vpd_unit_test;
     logic [7:0] cms_card_info_rd_addr;
     logic [7:0] cms_card_info_rd_data;
     logic cms_card_info_rd_vld;
-    xilinx_cms_cardinfo_fetch_fsm DUT0 (
+    xilinx_alveo_usplus_cms_cardinfo DUT0 (
         .error_fetch_timeout(),
         .card_info_vld(cms_card_info_vld),
         .card_info_len(cms_card_info_len),
@@ -86,7 +86,7 @@ module xilinx_pci_vpd_unit_test;
         .card_info_rd_vld(cms_card_info_rd_vld),
         .*
     );
-    xilinx_alveo_usplus_card_info #(
+    xilinx_alveo_usplus_vpd_cardinfo #(
         .FLASH_REG_OFFSET(FLASH_REG_OFFSET),
         .CMS_REG_OFFSET(CMS_REG_OFFSET)
     ) i_card_info (

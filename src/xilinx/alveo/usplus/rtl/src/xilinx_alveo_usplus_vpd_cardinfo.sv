@@ -1,5 +1,5 @@
 // Combine static US+ card attributes with a dynamic card-info TLV stream.
-module xilinx_alveo_usplus_card_info
+module xilinx_alveo_usplus_vpd_cardinfo
 #(
     parameter logic [31:0] FLASH_REG_OFFSET = '1,
     parameter logic [31:0] CMS_REG_OFFSET   = '1
@@ -85,4 +85,4 @@ module xilinx_alveo_usplus_card_info
     assign card_info_rd_vld = !srst && (prefix_vld || source_rd_vld);
     assign card_info_rd_data = prefix_vld ? prefix_data : source_rd_data;
 
-endmodule : xilinx_alveo_usplus_card_info
+endmodule : xilinx_alveo_usplus_vpd_cardinfo

@@ -1,4 +1,4 @@
-module xilinx_cms_cardinfo_fetch_fsm #(
+module xilinx_alveo_usplus_cms_cardinfo #(
     parameter int FETCH_TIMEOUT_CYCLES = 50_000 * 5500
 ) (
   input logic              cms_clk,
@@ -476,4 +476,4 @@ module xilinx_cms_cardinfo_fetch_fsm #(
     assign axil_to_cms.aresetn = !cms_srst && !force_abort && state != ABORT_RESET &&
                                (!done || axil_from_controller.aresetn);
 
-endmodule : xilinx_cms_cardinfo_fetch_fsm
+endmodule : xilinx_alveo_usplus_cms_cardinfo

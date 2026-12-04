@@ -1,7 +1,7 @@
 SRC_FILES = \
     ../../../rtl/src/xilinx_alveo_vpd.sv \
-    ../../rtl/src/xilinx_alveo_usplus_card_info.sv \
-    ../../rtl/src/xilinx_cms_cardinfo_fetch_fsm.sv
+    ../../rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv \
+    ../../rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
 SUBCOMPONENTS = \
     xilinx.alveo.pkg \
     xilinx.alveo.regio.rtl \

@@ -22,7 +22,7 @@ SIM ?= xsim
 # ----------------------------------------------------
 # Additional sources
 # ----------------------------------------------------
-SRC_FILES = $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_cms_cardinfo_fetch_fsm.sv
+SRC_FILES = $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
 
 # Exercise the independent ONS bridge with the same integration tests.
 ONS_VPD ?= 0
@@ -32,7 +32,7 @@ SRC_FILES += $(ONS_ROOT)/src/system_config/system_config_vpd.sv \
              $(ONS_ROOT)/src/utility/level_trigger_cdc.sv
 override DEFINES += ONS_VPD
 else
-SRC_FILES += $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_alveo_usplus_card_info.sv
+SRC_FILES += $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv
 endif
 
 # ----------------------------------------------------

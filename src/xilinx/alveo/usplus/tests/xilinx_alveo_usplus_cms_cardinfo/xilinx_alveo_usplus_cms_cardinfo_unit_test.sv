@@ -4,11 +4,11 @@
 //===================================
 `define SVUNIT_TIMEOUT 10ms
 
-module xilinx_cms_cardinfo_fetch_unit_test;
+module xilinx_alveo_usplus_cms_cardinfo_unit_test;
     import svunit_pkg::svunit_testcase;
     import axi4l_verif_pkg::*;
 
-    string name = "xilinx_cms_cardinfo_fetch_ut";
+    string name = "xilinx_alveo_usplus_cms_cardinfo_ut";
     svunit_testcase svunit_ut;
 
     //===================================
@@ -34,7 +34,7 @@ module xilinx_cms_cardinfo_fetch_unit_test;
     logic             error_bad_axil_transaction;
     logic             error_card_info_length;
 
-    xilinx_cms_cardinfo_fetch_fsm #(.FETCH_TIMEOUT_CYCLES(20000)) DUT(.*);
+    xilinx_alveo_usplus_cms_cardinfo #(.FETCH_TIMEOUT_CYCLES(20000)) DUT(.*);
 
     //===================================
     // Testbench

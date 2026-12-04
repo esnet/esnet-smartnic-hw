@@ -44,7 +44,7 @@ for the firmware register map.
 
 ## VPD and initialization status
 
-`xilinx_alveo_usplus_card_info` combines static card attributes with the
+`xilinx_alveo_usplus_vpd_cardinfo` combines static card attributes with the
 dynamic CMS card-info cache and supplies the common `xilinx_alveo_vpd`
 service. Static attributes include flash/CMS BAR2 offsets `0x220000` and
 `0x240000`, encoded as null-terminated `VF`/`VC` values in the internal
@@ -97,7 +97,7 @@ The provider test checks static offset formatting, the complete dynamic
 cache, accesses crossing byte 255 and reset behavior:
 
 ```sh
-make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_card_info
+make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_vpd_cardinfo
 ```
 
 U55C and U280 expose the CMS HBM-monitor inputs. These inputs are tied to
