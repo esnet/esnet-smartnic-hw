@@ -9,6 +9,10 @@ module xilinx_cmac_wrapper_unit_test;
 
     localparam int NUM_CMAC = 2;
     localparam int PORT = 0;
+    localparam int CORE_VERSION_OFFSET = 'h24;
+    localparam bit [15:0] EXPECTED_CORE_VERSION = {
+        8'(`CMAC_CORE_VERSION_MAJOR), 8'(`CMAC_CORE_VERSION_MINOR)
+    };
 
     //===================================
     // DUT
@@ -37,6 +41,7 @@ module xilinx_cmac_wrapper_unit_test;
     ) axis_tx (.aclk(cmac_clk));
 
     axi4l_intf #() axil_if ();
+    axi4l_verif_pkg::axi4l_reg_agent reg_agent;
 
     xilinx_cmac_wrapper #(
         .PORT_ID (PORT)
@@ -63,6 +68,8 @@ module xilinx_cmac_wrapper_unit_test;
     //===================================
     function void build();
         svunit_ut = new(name);
+        reg_agent = new("cmac_regs", 256, 256);
+        reg_agent.axil_vif = axil_if;
     endfunction
 
 
@@ -137,6 +144,22 @@ module xilinx_cmac_wrapper_unit_test;
             repeat (8) @(posedge init_clk);
             #1ps;
             `FAIL_UNLESS(DUT.sys_reset === 1'b0)
+        `SVTEST_END
+
+        `SVTEST(core_version)
+            bit [31:0] data;
+            bit error;
+            bit timeout;
+            string msg;
+
+            release_system_reset();
+            reg_agent.lock();
+            reg_agent._read(CORE_VERSION_OFFSET, data, error, timeout, msg);
+            reg_agent.unlock();
+            `FAIL_IF_LOG(error || timeout, msg)
+            `FAIL_IF_LOG(data[15:0] != EXPECTED_CORE_VERSION,
+                         $sformatf("Expected CMAC core version 0x%04x, got 0x%04x",
+                                   EXPECTED_CORE_VERSION, data[15:0]))
         `SVTEST_END
 
     `SVUNIT_TESTS_END

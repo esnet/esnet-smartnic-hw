@@ -28,6 +28,7 @@ SUBCOMPONENTS = \
     xilinx.cmac.rtl \
     sync.rtl@common \
     axi4l.rtl@common \
+    axi4l.verif@common \
     axi4s.rtl@common
 
 EXT_LIBS =
