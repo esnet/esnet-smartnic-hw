@@ -3,6 +3,7 @@
 module xilinx_alveo_usplus_cms_unit_test;
     import svunit_pkg::svunit_testcase;
     import axi4l_pkg::*;
+    import cms_expected_build_info_pkg::*;
     string name = "xilinx_alveo_usplus_cms_ut";
     svunit_testcase svunit_ut;
     `define SVUNIT_TIMEOUT 500us
@@ -10,6 +11,8 @@ module xilinx_alveo_usplus_cms_unit_test;
     localparam int MB_RESETN = 'h20000;
     localparam int MUTEX = 'h21000;
     localparam int SCRATCH = 'h29ff0;
+    localparam int BUILD_INFO_BASE = 'h2a000;
+    localparam bit [7:0] CMS_SUBSYSTEM_ID = 8'h02;
 
     logic host_clk = 0;
     logic cms_clk = 0;
@@ -104,6 +107,17 @@ module xilinx_alveo_usplus_cms_unit_test;
             reg_write(MUTEX, 32'h0);
             reg_read(MUTEX, data);
             `FAIL_UNLESS_EQUAL(data, 32'h0)
+        `SVTEST_END
+        `SVTEST(build_info)
+            bit [31:0] id, version, revision;
+
+            reg_read(BUILD_INFO_BASE, id);
+            reg_read(BUILD_INFO_BASE + 'h04, version);
+            reg_read(BUILD_INFO_BASE + 'h08, revision);
+
+            `FAIL_UNLESS_EQUAL(id, {EXPECTED_VIVADO, CMS_SUBSYSTEM_ID})
+            `FAIL_UNLESS_EQUAL(version, EXPECTED_VERSION)
+            `FAIL_UNLESS_EQUAL(revision, EXPECTED_REVISION)
         `SVTEST_END
         `SVTEST(firmware_image_present)
             bit [31:0] data;
