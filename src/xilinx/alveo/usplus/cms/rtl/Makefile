@@ -3,6 +3,7 @@ include $(COMPONENT_ROOT)/config.mk
 
 SUBCOMPONENTS = \
     xilinx.alveo.usplus.cms.ip \
+    xilinx.alveo.usplus.cms.pkg \
     axi4l.rtl@common \
     std.rtl@common
 
