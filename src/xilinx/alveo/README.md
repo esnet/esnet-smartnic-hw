@@ -32,8 +32,8 @@ and the QDMA user reset separately. DMA datapaths retain their DMA-domain reset.
 from `xilinx_alveo_pkg` and the function count/provider enablement from their
 architecture packages. Both architectures enable two physical functions.
 
-The architecture supplies `pci_vpd_card_info_intf` in its provider clock domain.
-`pci_vpd_card_info_intf_cdc` transfers coherent cache status and byte reads into
+The architecture supplies `xilinx_alveo_cardinfo_intf` in its provider clock domain.
+`xilinx_alveo_cardinfo_intf_cdc` transfers coherent cache status and byte reads into
 the 100 MHz VPD domain. US+ supplies cached CMS identity and static card
 attributes at 50 MHz. Versal supplies an RPU-published card-info cache at
 100 MHz. Providers own acquisition timeouts, cleanup and resource release;
@@ -56,6 +56,14 @@ on initialization completion or error. Provider errors and the six-second
 watchdog select static fallback without card-specific records.
 
 ## Verification
+
+The Alveo card-info transport has a standalone CDC test and OOC build.
+
+```sh
+make -C src/xilinx/alveo/tests/xilinx_alveo_cardinfo_intf_cdc
+make -C src/xilinx/alveo/build/xilinx_alveo_cardinfo_intf_cdc
+```
+
 
 `tests/xilinx_alveo_vpd_static` checks static metadata, checksum, per-PF
 registers, unsupported functions, AXI-Lite controls and PCIe reset. The

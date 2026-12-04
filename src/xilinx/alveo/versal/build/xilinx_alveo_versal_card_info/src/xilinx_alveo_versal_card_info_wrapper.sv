@@ -28,7 +28,7 @@ module xilinx_alveo_versal_card_info_wrapper (
     output logic [7:0]  card_rd_data
 );
     axi4l_intf axil_if ();
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
 
     assign axil_if.aclk = clk;
     assign axil_if.aresetn = aresetn;

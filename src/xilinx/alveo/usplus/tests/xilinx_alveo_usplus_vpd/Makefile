@@ -3,6 +3,7 @@ SRC_FILES = \
     ../../rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv \
     ../../rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
 SUBCOMPONENTS = \
+    xilinx.alveo.cardinfo.rtl \
     xilinx.alveo.pkg \
     xilinx.alveo.regio.rtl \
     axi4l.verif@common \

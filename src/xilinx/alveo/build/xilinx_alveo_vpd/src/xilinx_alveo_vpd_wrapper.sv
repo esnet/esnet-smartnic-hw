@@ -47,7 +47,7 @@ module xilinx_alveo_vpd_wrapper (
     assign cfg_rd_vld = cfg_ext_if.rd_vld;
 
     axi4l_intf axil_vpd ();
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
     assign axil_vpd.aclk = cfg_clk;
     assign axil_vpd.aresetn = cfg_resetn;
     assign axil_vpd.awvalid = reg_awvalid;

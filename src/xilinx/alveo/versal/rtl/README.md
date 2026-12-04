@@ -44,7 +44,7 @@ with 100 MHz storage and 250 MHz configuration clocks.
 
 `xilinx_alveo_versal_card_info` accepts a firmware-published byte cache through
 a 32-bit AXI-Lite peripheral and exposes it through
-`pci_vpd_card_info_intf`. All interfaces use the AXI-Lite clock. The OOC
+`xilinx_alveo_cardinfo_intf`. All interfaces use the AXI-Lite clock. The OOC
 build constrains that clock to 100 MHz. The register offsets are defined in
 [the register specification](../regio/xilinx_alveo_versal_card_info.yaml).
 The module implements access control and publication directly using the

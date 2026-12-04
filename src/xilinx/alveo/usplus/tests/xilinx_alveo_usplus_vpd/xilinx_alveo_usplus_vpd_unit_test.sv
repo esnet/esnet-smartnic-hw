@@ -82,8 +82,8 @@ module xilinx_alveo_usplus_vpd_unit_test;
         .source_rd_vld(cms_card_info_rd_vld),
         .*
     );
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
-    pci_vpd_card_info_intf card_info_if__vpd (.clk(vpd_clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if__vpd (.clk(vpd_clk));
     axi4l_intf axil_vpd ();
     axi4l_verif_pkg::axi4l_reg_agent #() reg_agent;
     assign axil_vpd.aclk = cfg_clk;
@@ -95,7 +95,7 @@ module xilinx_alveo_usplus_vpd_unit_test;
     assign init_early_read = DUT.init_early_read;
     assign init_time_ms = DUT.init_time_ms;
 
-    pci_vpd_card_info_intf_cdc i_card_info_cdc (
+    xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
         .consumer_srst ( srst ),
         .card_info_if_from_provider ( card_info_if ),
         .card_info_if_to_consumer ( card_info_if__vpd )

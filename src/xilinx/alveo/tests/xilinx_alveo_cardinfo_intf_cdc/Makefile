@@ -1,0 +1,6 @@
+SUBCOMPONENTS = xilinx.alveo.cardinfo.rtl
+
+PROVIDER_HALF_NS ?= 10
+CONSUMER_HALF_NS ?= 7
+override DEFINES += PROVIDER_HALF_NS=$(PROVIDER_HALF_NS) CONSUMER_HALF_NS=$(CONSUMER_HALF_NS)
+include ../test_base.mk

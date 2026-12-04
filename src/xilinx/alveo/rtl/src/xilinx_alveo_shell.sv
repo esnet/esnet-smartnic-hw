@@ -23,7 +23,7 @@ module xilinx_alveo_shell
 
     // PCIe configuration access and architecture-provided card data
     xilinx_pci_cfg_ext_intf.peripheral cfg_ext_if,
-    pci_vpd_card_info_intf.consumer    card_info_if,
+    xilinx_alveo_cardinfo_intf.consumer    card_info_if,
 
     // Resets assert asynchronously and release on sys_clk_100mhz.
     input  wire logic pci_rstn_in,        // Incoming PCIe reset (active-low)
@@ -69,7 +69,7 @@ module xilinx_alveo_shell
     logic vpd_srst = 1'b1;
     logic vpd_ready;
     axi4l_intf axil_vpd ();
-    pci_vpd_card_info_intf card_info_if__100mhz (.clk(sys_clk_100mhz));
+    xilinx_alveo_cardinfo_intf card_info_if__100mhz (.clk(sys_clk_100mhz));
 
     always_ff @(posedge sys_clk_100mhz) begin
         if (!(&startup_count)) startup_count <= startup_count + 1'b1;
@@ -77,7 +77,7 @@ module xilinx_alveo_shell
     end
 
     if (CARD_INFO_EN) begin : g__card_info
-        pci_vpd_card_info_intf_cdc i_pci_vpd_card_info_intf_cdc (
+        xilinx_alveo_cardinfo_intf_cdc i_xilinx_alveo_cardinfo_intf_cdc (
             .consumer_srst              ( vpd_srst ),
             .card_info_if_from_provider ( card_info_if ),
             .card_info_if_to_consumer   ( card_info_if__100mhz )

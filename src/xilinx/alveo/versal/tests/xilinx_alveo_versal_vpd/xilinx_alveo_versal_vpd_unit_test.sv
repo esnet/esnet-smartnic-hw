@@ -17,8 +17,8 @@ module xilinx_alveo_versal_vpd_unit_test;
     logic ready;
     axi4l_intf firmware_if ();
     axi4l_intf host_if ();
-    pci_vpd_card_info_intf provider_if (.clk(clk));
-    pci_vpd_card_info_intf consumer_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf provider_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf consumer_if (.clk(clk));
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(cfg_clk));
     axi4l_verif_pkg::axi4l_reg_agent #() firmware;
     axi4l_verif_pkg::axi4l_reg_agent #() host;
@@ -45,7 +45,7 @@ module xilinx_alveo_versal_vpd_unit_test;
     );
 
     // Match the common shell's provider boundary, including coherent status.
-    pci_vpd_card_info_intf_cdc i_card_info_cdc (
+    xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
         .consumer_srst ( srst ),
         .card_info_if_from_provider ( provider_if ),
         .card_info_if_to_consumer ( consumer_if )

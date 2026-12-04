@@ -12,7 +12,7 @@ module xilinx_alveo_usplus
     // PCIe configuration access and architecture-provided card information
     xilinx_pci_cfg_ext_intf.controller cfg_ext_if,
     output logic                      card_info_clk,
-    pci_vpd_card_info_intf.provider    card_info_if,
+    xilinx_alveo_cardinfo_intf.provider    card_info_if,
 
     // To/from core (application)
     // -- Core clock/reset

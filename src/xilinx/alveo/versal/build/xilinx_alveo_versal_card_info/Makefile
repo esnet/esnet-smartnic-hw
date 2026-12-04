@@ -5,7 +5,7 @@ include $(COMPONENT_ROOT)/config.mk
 
 TOP = xilinx_alveo_versal_card_info_wrapper
 SRC_FILES = ../../rtl/src/xilinx_alveo_versal_card_info.sv
-SUBCOMPONENTS = axi4l.rtl@common pci.vpd.rtl@common xilinx.alveo.versal.regio.rtl
+SUBCOMPONENTS = axi4l.rtl@common xilinx.alveo.cardinfo.rtl xilinx.alveo.versal.regio.rtl
 
 # Hold closure is checked after placement/routing in the integrated design.
 all: opt

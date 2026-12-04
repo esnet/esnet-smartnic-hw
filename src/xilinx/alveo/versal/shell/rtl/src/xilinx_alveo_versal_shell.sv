@@ -66,7 +66,7 @@ module xilinx_alveo_versal_shell
     // =========================================================================
     // Firmware card-info cache in the free-running system clock domain
     // =========================================================================
-    pci_vpd_card_info_intf card_info_if (.clk(sys_clk_100mhz));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(sys_clk_100mhz));
     logic [4:0] card_info_startup_count = '0;
     logic card_info_srst = 1'b1;
 

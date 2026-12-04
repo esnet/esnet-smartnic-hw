@@ -32,7 +32,7 @@ module xilinx_alveo_versal_vpd_wrapper (
     output logic        ready
 );
     axi4l_intf axil_if ();
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
 
     assign axil_if.aclk = clk;
     assign axil_if.aresetn = aresetn;
@@ -58,8 +58,8 @@ module xilinx_alveo_versal_vpd_wrapper (
 
     xilinx_alveo_versal_card_info i_cache (.*);
 
-    pci_vpd_card_info_intf consumer_if (.clk(clk));
-    pci_vpd_card_info_intf_cdc i_card_info_cdc (
+    xilinx_alveo_cardinfo_intf consumer_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
         .consumer_srst ( srst ),
         .card_info_if_from_provider ( card_info_if ),
         .card_info_if_to_consumer ( consumer_if )

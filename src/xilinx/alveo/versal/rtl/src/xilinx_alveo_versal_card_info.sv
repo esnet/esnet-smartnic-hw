@@ -2,7 +2,7 @@
 module xilinx_alveo_versal_card_info (
     input  logic                     srst,
     axi4l_intf.peripheral            axil_if,
-    pci_vpd_card_info_intf.provider  card_info_if
+    xilinx_alveo_cardinfo_intf.provider  card_info_if
 );
     import axi4l_pkg::*;
     import xilinx_alveo_versal_card_info_reg_pkg::*;

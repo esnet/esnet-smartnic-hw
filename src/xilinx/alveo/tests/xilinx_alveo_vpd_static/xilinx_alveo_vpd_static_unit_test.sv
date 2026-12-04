@@ -27,7 +27,7 @@ module xilinx_alveo_vpd_static_unit_test;
 
     axi4l_intf axil_vpd ();
     axi4l_verif_pkg::axi4l_reg_agent #() reg_agent;
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
     assign axil_vpd.aclk = cfg_clk;
     assign axil_vpd.aresetn = cfg_aresetn;
     assign init_done = DUT.init_done;

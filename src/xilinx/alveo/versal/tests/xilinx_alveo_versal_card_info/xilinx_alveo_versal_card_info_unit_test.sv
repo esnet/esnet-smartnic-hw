@@ -10,7 +10,7 @@ module xilinx_alveo_versal_card_info_unit_test;
     logic srst;
     logic aresetn;
     axi4l_intf axil_if ();
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
     axi4l_verif_pkg::axi4l_reg_agent #() reg_agent;
 
     `SVUNIT_CLK_GEN(clk, 5ns);

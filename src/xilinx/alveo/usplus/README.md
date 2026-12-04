@@ -56,7 +56,7 @@ lengths and addresses.
 
 Product/application identity, build ID, Git repository/hash and build time
 are supplied separately to the common VPD service as static metadata.
-`pci_vpd_card_info_intf` carries the combined cache and provider reset in
+`xilinx_alveo_cardinfo_intf` carries the combined cache and provider reset in
 the 50 MHz management domain. The common shell transfers cache status and
 byte reads into its free-running 100 MHz VPD domain. Frequency, function
 count and provider enablement remain explicit module parameters supplied

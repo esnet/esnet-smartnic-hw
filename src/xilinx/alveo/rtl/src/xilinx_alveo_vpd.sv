@@ -12,15 +12,15 @@ module xilinx_alveo_vpd
     parameter              BUILD_TIMESTAMP_STR = "(empty)"
 ) (
     // PCIe configuration access
-    xilinx_pci_cfg_ext_intf.peripheral cfg_ext_if,
+    xilinx_pci_cfg_ext_intf.peripheral  cfg_ext_if,
     // Free-running initialization and software access
-    input  logic                       clk,
-    input  logic                       srst,
-    input  logic                       cfg_srst, // Configuration reset, released on clk
-    output logic                       ready,
-    axi4l_intf.peripheral              axil_if,
+    input  logic                        clk,
+    input  logic                        srst,
+    input  logic                        cfg_srst, // Configuration reset, released on clk
+    output logic                        ready,
+    axi4l_intf.peripheral               axil_if,
     // Card information in the initialization clock domain
-    pci_vpd_card_info_intf.consumer    card_info_if
+    xilinx_alveo_cardinfo_intf.consumer card_info_if
 );
 
     // =========================================================================
