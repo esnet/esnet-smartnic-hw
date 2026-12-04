@@ -38,20 +38,16 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
     logic [13:0]      init_time_ms;
     logic             init_done_mask;
 
+`ifdef ONS_VPD
     logic             card_info_vld;
-`ifdef ONS_VPD
     logic [7:0]       card_info_len;
-`else
-    logic [8:0]       card_info_len;
-`endif
     logic             card_info_rd;
-`ifdef ONS_VPD
     logic [7:0]       card_info_rd_addr;
-`else
-    logic [8:0]       card_info_rd_addr;
-`endif
     logic [7:0]       card_info_rd_data;
     logic             card_info_rd_vld;
+`else
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(cms_clk));
+`endif
 
     logic             vpd_req;
     logic             vpd_wr_rd_n;
@@ -70,6 +66,9 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
 `ifdef ONS_VPD
     xilinx_alveo_usplus_cms_cardinfo DUT0(.error_fetch_timeout(), .*);
 `else
+    assign card_info_if.srst = cms_srst;
+    assign card_info_if.error = error_boot_timeout || error_bad_axil_transaction || error_card_info_length;
+
     logic cms_card_info_vld;
     logic [7:0] cms_card_info_len;
     logic cms_card_info_rd;
@@ -98,13 +97,19 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
         .source_rd_addr(cms_card_info_rd_addr),
         .source_rd_data(cms_card_info_rd_data),
         .source_rd_vld(cms_card_info_rd_vld),
+        .card_info_vld(card_info_if.vld),
+        .card_info_len(card_info_if.len),
+        .card_info_rd(card_info_if.rd),
+        .card_info_rd_addr(card_info_if.rd_addr),
+        .card_info_rd_data(card_info_if.rd_data),
+        .card_info_rd_vld(card_info_if.rd_vld),
         .*
     );
 `endif
 `ifdef ONS_VPD
     system_config_vpd
 `else
-    xilinx_pci_vpd
+    xilinx_alveo_vpd_image
 `endif
     #(
 `ifndef ONS_VPD
@@ -121,7 +126,7 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
 `else
         .vpd_if,
         .init_timeout(),
-        .card_info_error(error_boot_timeout || error_bad_axil_transaction || error_card_info_length),
+        .card_info_if,
 `endif
         .srst(cms_srst),
         .*

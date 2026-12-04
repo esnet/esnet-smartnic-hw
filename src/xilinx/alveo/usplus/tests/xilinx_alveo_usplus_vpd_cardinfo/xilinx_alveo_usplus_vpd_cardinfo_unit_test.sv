@@ -2,7 +2,7 @@
 `define SVUNIT_TIMEOUT 100us
 module xilinx_alveo_usplus_vpd_cardinfo_unit_test;
     import svunit_pkg::svunit_testcase;
-    import xilinx_pci_pkg::*;
+    import xilinx_alveo_cardinfo_pkg::*;
 
     string name = "xilinx_alveo_usplus_vpd_cardinfo_ut";
     svunit_testcase svunit_ut;

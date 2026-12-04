@@ -1,11 +1,11 @@
 `include "svunit_defines.svh"
 `define SVUNIT_TIMEOUT 1ms
 
-module xilinx_pci_vpd_init_unit_test;
+module xilinx_alveo_vpd_init_unit_test;
     import svunit_pkg::svunit_testcase;
     import pci_vpd_verif_pkg::*;
 
-    string name = "xilinx_pci_vpd_init_ut";
+    string name = "xilinx_alveo_vpd_init_ut";
     svunit_testcase svunit_ut;
     logic clk;
     logic srst;
@@ -14,19 +14,21 @@ module xilinx_pci_vpd_init_unit_test;
     logic [8:0] card_info_len;
     logic stall_reads;
     byte card_info_mem[511];
-    logic [2:0] card_info_rd;
-    logic [2:0][8:0] card_info_rd_addr;
-    logic [2:0][7:0] card_info_rd_data;
-    logic [2:0] card_info_rd_vld;
     logic [2:0] init_done, init_error, init_timeout, init_early_read;
     logic [2:0][13:0] init_time_ms;
     pci_vpd_intf vpd_if[3](.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if[3](.clk(clk));
     pci_vpd_intf_agent agents[3];
 
     `SVUNIT_CLK_GEN(clk, 5ns);
 
     for (genvar g = 0; g < 3; g++) begin : g__vpd
-        xilinx_pci_vpd #(
+        assign card_info_if[g].srst = srst;
+        assign card_info_if[g].vld = card_info_vld;
+        assign card_info_if[g].error = card_info_error;
+        assign card_info_if[g].len = card_info_len;
+
+        xilinx_alveo_vpd_image #(
             .CLK_FREQ_HZ(4000), // Four cycles per reported ms for these tests.
             .CARD_INFO_EN(g != 0),
             .CARD_INFO_TIMEOUT_MS(g == 1 ? 8 : 10000),
@@ -41,15 +43,13 @@ module xilinx_pci_vpd_init_unit_test;
             .init_done(init_done[g]), .init_error(init_error[g]),
             .init_timeout(init_timeout[g]), .init_early_read(init_early_read[g]),
             .init_time_ms(init_time_ms[g]), .init_done_mask(1'b0),
-            .card_info_vld, .card_info_error, .card_info_len,
-            .card_info_rd(card_info_rd[g]), .card_info_rd_addr(card_info_rd_addr[g]),
-            .card_info_rd_data(card_info_rd_data[g]), .card_info_rd_vld(card_info_rd_vld[g])
+            .card_info_if(card_info_if[g])
         );
         always @(posedge clk) begin
-            card_info_rd_vld[g] <= !srst && !stall_reads && card_info_rd[g];
-            if (card_info_rd[g] && card_info_rd_addr[g] < 511)
-                card_info_rd_data[g] <= card_info_mem[card_info_rd_addr[g]];
-            else card_info_rd_data[g] <= 'x;
+            card_info_if[g].rd_vld <= !srst && !stall_reads && card_info_if[g].rd;
+            if (card_info_if[g].rd && card_info_if[g].rd_addr < 511)
+                card_info_if[g].rd_data <= card_info_mem[card_info_if[g].rd_addr];
+            else card_info_if[g].rd_data <= 'x;
         end
     end
 
@@ -165,7 +165,7 @@ module xilinx_pci_vpd_init_unit_test;
             wait(init_done[0]);
             card_info_error = 1;
             card_info_vld = 1;
-            `FAIL_IF(init_error[0] || init_timeout[0] || card_info_rd[0]);
+            `FAIL_IF(init_error[0] || init_timeout[0] || card_info_if[0].rd);
             check_static(0);
             `FAIL_UNLESS(init_done[0]);
             `FAIL_IF(init_error[0] || init_timeout[0]);
@@ -192,14 +192,14 @@ module xilinx_pci_vpd_init_unit_test;
             card_info_vld = 1;
             check_static(1);
             `FAIL_UNLESS(init_error[1]);
-            `FAIL_IF(init_done[1] || init_timeout[1] || card_info_rd[1]);
+            `FAIL_IF(init_done[1] || init_timeout[1] || card_info_if[1].rd);
         `SVTEST_END
 
         `SVTEST(stalled_provider)
             stall_reads = 1;
             card_info_vld = 1;
             card_info_len = 8;
-            wait(card_info_rd[1]);
+            wait(card_info_if[1].rd);
             wait(init_error[1]);
             `FAIL_UNLESS(init_timeout[1]);
             check_static(1);
@@ -250,7 +250,7 @@ module xilinx_pci_vpd_init_unit_test;
             // Skip an unknown record whose end is beyond an eight-bit index.
             card_info_mem[0] = 8'h7e;
             card_info_mem[1] = 254;
-            card_info_mem[256] = xilinx_pci_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET;
+            card_info_mem[256] = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET;
             card_info_mem[257] = byte'(expected.len() + 1);
             for (int i = 0; i < expected.len(); i++) card_info_mem[258+i] = expected.getc(i);
             card_info_mem[258+expected.len()] = 0;
@@ -356,7 +356,7 @@ module xilinx_pci_vpd_init_unit_test;
             card_info_len = 6;
             card_info_vld = 1;
             // Withhold the response to the first trailing-byte inspection.
-            wait(card_info_rd[2] && card_info_rd_addr[2] == 5);
+            wait(card_info_if[2].rd && card_info_if[2].rd_addr == 5);
             @(negedge clk);
             stall_reads = 1;
             wait(init_error[2]);

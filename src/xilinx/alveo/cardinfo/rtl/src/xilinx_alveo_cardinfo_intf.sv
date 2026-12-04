@@ -4,14 +4,14 @@ interface xilinx_alveo_cardinfo_intf (
 );
     import xilinx_alveo_cardinfo_pkg::*;
 
-    logic       srst;
-    logic       vld;
-    logic       error;
-    logic [LEN_WID-1:0] len;
-    logic       rd;
+    logic                srst;
+    logic                vld;
+    logic                error;
+    logic [LEN_WID-1:0]  len;
+    logic                rd;
     logic [ADDR_WID-1:0] rd_addr;
     logic [DATA_WID-1:0] rd_data;
-    logic       rd_vld;
+    logic                rd_vld;
 
     modport provider (
         input  clk,

@@ -66,7 +66,7 @@ module xilinx_alveo_vpd
     // =========================================================================
     // VPD image construction
     // =========================================================================
-    xilinx_pci_vpd #(
+    xilinx_alveo_vpd_image #(
         .CLK_FREQ_HZ          ( CLK_FREQ_HZ ),
         .CARD_INFO_EN         ( CARD_INFO_EN ),
         .PRODUCT_ID           ( PRODUCT_ID ),
@@ -75,7 +75,7 @@ module xilinx_alveo_vpd
         .BUILD_GIT_REPO       ( BUILD_GIT_REPO ),
         .BUILD_GIT_HASH       ( BUILD_GIT_HASH ),
         .BUILD_TIMESTAMP_STR  ( BUILD_TIMESTAMP_STR )
-    ) i_xilinx_pci_vpd (
+    ) i_xilinx_alveo_vpd_image (
         .vpd_if,
         .srst                 ( srst ),
         .init_done            ( init_done ),
@@ -84,13 +84,7 @@ module xilinx_alveo_vpd
         .init_early_read      ( init_early_read ),
         .init_time_ms         ( init_time_ms ),
         .init_done_mask       ( reg_if.control.init_done_mask ),
-        .card_info_vld        ( card_info_if.vld ),
-        .card_info_len        ( card_info_if.len ),
-        .card_info_rd         ( card_info_if.rd ),
-        .card_info_rd_addr    ( card_info_if.rd_addr ),
-        .card_info_rd_data    ( card_info_if.rd_data ),
-        .card_info_rd_vld     ( card_info_if.rd_vld ),
-        .card_info_error      ( card_info_if.error )
+        .card_info_if
     );
 
     // =========================================================================

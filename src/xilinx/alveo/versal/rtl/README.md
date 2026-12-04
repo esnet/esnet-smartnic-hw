@@ -31,7 +31,7 @@ build identities preserve the generated timestamp and source contents.
 
 ## Verification
 
-The common Alveo `tests/xilinx_alveo_vpd_static` simulation checks the static
+The common Alveo `vpd/tests/xilinx_alveo_vpd_static` simulation checks the static
 metadata, checksum, both PFs, independent function registers and PCIe reset
 behavior.
 The `tests/xilinx_aved_adapter` simulation also checks that wider CPM5

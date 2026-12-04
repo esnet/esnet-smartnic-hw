@@ -1,5 +1,5 @@
 // VPD image construction.
-module xilinx_pci_vpd #(
+module xilinx_alveo_vpd_image #(
     parameter int          CLK_FREQ_HZ         = 50_000_000,
     parameter bit          CARD_INFO_EN        = 1,
     parameter int          CARD_INFO_TIMEOUT_MS = 6000,
@@ -11,7 +11,7 @@ module xilinx_pci_vpd #(
     parameter              BUILD_TIMESTAMP_STR = "(empty)"
 ) (
     pci_vpd_intf.peripheral vpd_if,
-    input  logic        srst,
+    input  logic            srst,
 
     output logic        init_done,
     output logic        init_error,
@@ -20,23 +20,11 @@ module xilinx_pci_vpd #(
     output logic [13:0] init_time_ms,
     input  logic        init_done_mask,
 
-    // Card-info TLV interface
-    input  logic        card_info_vld,
-    input  logic        card_info_error,
-    input  logic [8:0]  card_info_len,
-    output logic        card_info_rd,
-    output logic [8:0]  card_info_rd_addr,
-    input  logic [7:0]  card_info_rd_data,
-    input  logic        card_info_rd_vld
+    // Card-info TLV cache in the VPD clock domain
+    xilinx_alveo_cardinfo_intf.consumer card_info_if
 );
     // Parameters
-    localparam logic [7:0]  CARD_INFO_KEY__CARD_SN    = 8'h21;
-    localparam logic [7:0]  CARD_INFO_KEY__CARD_NAME  = 8'h27;
-    localparam logic [7:0]  CARD_INFO_KEY__SC_VERSION = 8'h28;
-
-    localparam int          CARD_INFO_MAX_LEN = 511;
-    localparam int          CARD_INFO_IDX_WID = $clog2(CARD_INFO_MAX_LEN+1);
-    localparam int          CARD_INFO_SIZE_WID = $clog2(CARD_INFO_MAX_LEN+1);
+    localparam int CARD_INFO_IDX_WID = xilinx_alveo_cardinfo_pkg::ADDR_WID;
 
     localparam int CLKS_PER_MS = CLK_FREQ_HZ / 1000;
     localparam int CLK_CNT_WID = CLKS_PER_MS > 1 ? $clog2(CLKS_PER_MS) : 1;
@@ -379,7 +367,7 @@ module xilinx_pci_vpd #(
         case (state)
             RESET : begin
                 if (!CARD_INFO_EN) nxt_state = STATIC_DONE;
-                else if (card_info_vld) nxt_state = IDLE;
+                else if (card_info_if.vld) nxt_state = IDLE;
             end
             IDLE : begin
                 reset_vpd_init_idx = 1'b1;
@@ -387,7 +375,7 @@ module xilinx_pci_vpd #(
             end
             GET_FLASH_OFFSET : begin
                 parse_req = 1'b1;
-                parse_key = xilinx_pci_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET;
+                parse_key = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET;
                 if (parse_state == PARSE_DONE)               nxt_state = FLASH_OFFSET_WRITE_TO_VPD;
                 else if (parse_state == PARSE_KEY_NOT_FOUND) nxt_state = GET_CMS_OFFSET;
                 else if (parse_state == PARSE_ERROR)         nxt_state = ERROR;
@@ -400,7 +388,7 @@ module xilinx_pci_vpd #(
             end
             GET_CMS_OFFSET : begin
                 parse_req = 1'b1;
-                parse_key = xilinx_pci_pkg::CARD_INFO_KEY__CMS_REG_OFFSET;
+                parse_key = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CMS_REG_OFFSET;
                 if (parse_state == PARSE_DONE)               nxt_state = CMS_OFFSET_WRITE_TO_VPD;
                 else if (parse_state == PARSE_KEY_NOT_FOUND) nxt_state = GET_CARD_NAME;
                 else if (parse_state == PARSE_ERROR)         nxt_state = ERROR;
@@ -413,7 +401,7 @@ module xilinx_pci_vpd #(
             end
             GET_CARD_NAME : begin
                 parse_req = 1'b1;
-                parse_key = CARD_INFO_KEY__CARD_NAME;
+                parse_key = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CARD_NAME;
                 if (parse_state == PARSE_DONE)               nxt_state = CARD_NAME_WRITE_TO_VPD;
                 else if (parse_state == PARSE_KEY_NOT_FOUND) nxt_state = GET_CARD_SN;
                 else if (parse_state == PARSE_ERROR)         nxt_state = ERROR;
@@ -426,7 +414,7 @@ module xilinx_pci_vpd #(
             end
             GET_CARD_SN : begin
                 parse_req = 1'b1;
-                parse_key = CARD_INFO_KEY__CARD_SN;
+                parse_key = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CARD_SN;
                 if (parse_state == PARSE_DONE)               nxt_state = CARD_SN_WRITE_TO_VPD;
                 else if (parse_state == PARSE_KEY_NOT_FOUND) nxt_state = GET_SC_VERSION;
                 else if (parse_state == PARSE_ERROR)         nxt_state = ERROR;
@@ -439,7 +427,7 @@ module xilinx_pci_vpd #(
             end
             GET_SC_VERSION : begin
                 parse_req = 1'b1;
-                parse_key = CARD_INFO_KEY__SC_VERSION;
+                parse_key = xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__SC_VERSION;
                 if (parse_state == PARSE_DONE) begin
                     nxt_state = SC_VERSION_WRITE_TO_VPD;
                 end else if (parse_state == PARSE_KEY_NOT_FOUND) begin
@@ -471,7 +459,7 @@ module xilinx_pci_vpd #(
         // Bound the entire initialization, including an unresponsive provider.
         // Once complete, keep the selected image stable until reset.
         if (CARD_INFO_EN && !__init_done && !__init_error &&
-            (card_info_error || __init_timeout)) nxt_state = ERROR;
+            (card_info_if.error || __init_timeout)) nxt_state = ERROR;
     end
 
     assign __init_timeout = CARD_INFO_EN && !__init_done && !__init_error &&
@@ -524,8 +512,8 @@ module xilinx_pci_vpd #(
                 nxt_vpd_state = VPD_TRIM_WAIT;
             end
             VPD_TRIM_WAIT : begin
-                if (card_info_rd_vld) begin
-                    if (card_info_rd_data != 0 || vpd_value_len == 1)
+                if (card_info_if.rd_vld) begin
+                    if (card_info_if.rd_data != 0 || vpd_value_len == 1)
                         nxt_vpd_state = VPD_CHECK_LEN;
                     else
                         nxt_vpd_state = VPD_TRIM_RD;
@@ -552,7 +540,7 @@ module xilinx_pci_vpd #(
                 nxt_vpd_state = VPD_WAIT_CARDINFO;
             end
             VPD_WAIT_CARDINFO: begin
-                if (card_info_rd_vld) nxt_vpd_state = VPD_WR_DATA;
+                if (card_info_if.rd_vld) nxt_vpd_state = VPD_WR_DATA;
             end
             VPD_WR_DATA : begin
                 vpd_init_wr = 1'b1;
@@ -615,24 +603,24 @@ module xilinx_pci_vpd #(
     // excludes trailing NULs; an all-NUL source becomes a zero-length value.
     always_ff @(posedge clk) begin
         if (vpd_state == VPD_WR) vpd_value_len <= parse_len;
-        else if (vpd_state == VPD_TRIM_WAIT && card_info_rd_vld && card_info_rd_data == 0)
+        else if (vpd_state == VPD_TRIM_WAIT && card_info_if.rd_vld && card_info_if.rd_data == 0)
             vpd_value_len <= vpd_value_len - 1;
     end
 
     // Cardinfo data mux
-    assign card_info_rd      = CARD_INFO_EN && state != ERROR && state != STATIC_DONE &&
+    assign card_info_if.rd      = CARD_INFO_EN && state != ERROR && state != STATIC_DONE &&
                                ((parse_state == PARSE_IDLE) ? vpd_cardinfo_rd : parse_cardinfo_rd);
-    assign card_info_rd_addr = (parse_state == PARSE_IDLE) ? vpd_cardinfo_rd_addr : parse_idx[CARD_INFO_IDX_WID-1:0];
+    assign card_info_if.rd_addr = (parse_state == PARSE_IDLE) ? vpd_cardinfo_rd_addr : parse_idx[CARD_INFO_IDX_WID-1:0];
 
     // Adjust card info pointer to account for type and length fields
     assign vpd_cardinfo_rd_addr = parse_idx[CARD_INFO_IDX_WID-1:0]
                                + ((vpd_state == VPD_TRIM_RD) ? vpd_value_len - 1 : vpd_byte_idx - 3);
 
     // Retain the response for the following RAM-write cycle. The provider's
-    // data is only required to be valid while card_info_rd_vld is asserted.
+    // data is only required to be valid while card_info_if.rd_vld is asserted.
     always_ff @(posedge clk) begin
-        if (vpd_state == VPD_WAIT_CARDINFO && card_info_rd_vld)
-            vpd_cardinfo_rd_data <= card_info_rd_data;
+        if (vpd_state == VPD_WAIT_CARDINFO && card_info_if.rd_vld)
+            vpd_cardinfo_rd_data <= card_info_if.rd_data;
     end
 
     // Write data mux
@@ -701,8 +689,8 @@ module xilinx_pci_vpd #(
             end
             PARSE_WAIT_KEY : begin
                 latch_key = 1'b1;
-                if (card_info_rd_vld) begin
-                    if (parse_idx < card_info_len) nxt_parse_state = PARSE_GET_LEN;
+                if (card_info_if.rd_vld) begin
+                    if (parse_idx < card_info_if.len) nxt_parse_state = PARSE_GET_LEN;
                     else                           nxt_parse_state = PARSE_KEY_NOT_FOUND;
                 end
             end
@@ -713,18 +701,18 @@ module xilinx_pci_vpd #(
             end
             PARSE_WAIT_LEN : begin
                 latch_len = 1'b1;
-                if (card_info_rd_vld) begin
-                    if (parse_idx <= card_info_len) nxt_parse_state = PARSE_TEST_LEN;
+                if (card_info_if.rd_vld) begin
+                    if (parse_idx <= card_info_if.len) nxt_parse_state = PARSE_TEST_LEN;
                     else                            nxt_parse_state = PARSE_ERROR;
                 end
             end
             PARSE_TEST_LEN : begin
-                if (parse_len > 0 && (parse_idx + parse_len) <= card_info_len) nxt_parse_state = PARSE_EVAL;
+                if (parse_len > 0 && (parse_idx + parse_len) <= card_info_if.len) nxt_parse_state = PARSE_EVAL;
                 else                                                           nxt_parse_state = PARSE_ERROR;
             end
             PARSE_EVAL : begin
                 if (found_key == parse_key)                        nxt_parse_state = PARSE_DONE;
-                else if ((parse_idx + parse_len) == card_info_len) nxt_parse_state = PARSE_KEY_NOT_FOUND;
+                else if ((parse_idx + parse_len) == card_info_if.len) nxt_parse_state = PARSE_KEY_NOT_FOUND;
                 else                                               nxt_parse_state = PARSE_SKIP_VALUE;
             end
             PARSE_SKIP_VALUE : begin
@@ -750,8 +738,8 @@ module xilinx_pci_vpd #(
     end
 
     // Latch key/length from current cardinfo record
-    always_ff @(posedge clk) if (card_info_rd_vld && latch_key) found_key <= card_info_rd_data;
-    always_ff @(posedge clk) if (card_info_rd_vld && latch_len) parse_len <= card_info_rd_data;
+    always_ff @(posedge clk) if (card_info_if.rd_vld && latch_key) found_key <= card_info_if.rd_data;
+    always_ff @(posedge clk) if (card_info_if.rd_vld && latch_len) parse_len <= card_info_if.rd_data;
 
     // VPD Access Mux
     
@@ -837,4 +825,4 @@ module xilinx_pci_vpd #(
         end
     end
 
-endmodule : xilinx_pci_vpd
+endmodule : xilinx_alveo_vpd_image

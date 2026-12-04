@@ -6,7 +6,7 @@ BOARD ?= av80
 # -----------------------------------------------
 # Component setup
 # -----------------------------------------------
-COMPONENT_ROOT := ../../..
+COMPONENT_ROOT := $(dir $(lastword $(MAKEFILE_LIST)))../..
 
 include $(COMPONENT_ROOT)/config.mk
 

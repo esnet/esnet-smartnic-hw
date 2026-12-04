@@ -182,8 +182,8 @@ sim_platform:
     - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_pci_vpd/run_$SEED/sim.log
     - make -s -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext
     - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext/run_$SEED/sim.log
-    - make -s -C src/xilinx/pci/tests/regression
-    - grep 'PASSED.*suites passing' src/xilinx/pci/tests/regression/run_$SEED/sim.log
+    - make -s -C src/xilinx/alveo/vpd/tests/xilinx_alveo_vpd_init
+    - grep 'PASSED.*suites passing' src/xilinx/alveo/vpd/tests/xilinx_alveo_vpd_init/run_$SEED/sim.log
   artifacts:
     name: "artifacts.$CI_PROJECT_NAME.$CI_JOB_NAME.$CI_PIPELINE_ID"
     reports:
@@ -198,7 +198,7 @@ sim_platform:
         - src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_cms_cardinfo/run_*/tests.xml
         - src/xilinx/alveo/usplus/tests/xilinx_pci_vpd/run_*/tests.xml
         - src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext/run_*/tests.xml
-        - src/xilinx/pci/tests/regression/run_*/tests.xml
+        - src/xilinx/alveo/vpd/tests/xilinx_alveo_vpd_init/run_*/tests.xml
     when: always
   timeout: 8h
   needs: []

@@ -1,7 +1,7 @@
 // Firmware-written card-info cache; publication is immutable until srst.
 module xilinx_alveo_versal_card_info (
-    input  logic                     srst,
-    axi4l_intf.peripheral            axil_if,
+    input  logic                         srst,
+    axi4l_intf.peripheral                axil_if,
     xilinx_alveo_cardinfo_intf.provider  card_info_if
 );
     import axi4l_pkg::*;

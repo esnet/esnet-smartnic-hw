@@ -1,5 +1,7 @@
 SRC_FILES = ../../rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
 
+SUBCOMPONENTS =
+
 # Exercise the ONS VPD implementation with the same CMS fixture.
 ONS_VPD ?= 0
 ifeq ($(ONS_VPD),1)
@@ -10,9 +12,10 @@ override DEFINES += ONS_VPD
 EXT_LIBS += xpm
 else
 SRC_FILES += ../../rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv
+SUBCOMPONENTS += xilinx.alveo.vpd.rtl
 endif
 
-SUBCOMPONENTS = \
+SUBCOMPONENTS += \
     axi4l.verif@common \
     pci.vpd.verif@common \
     std.rtl@common \

@@ -51,9 +51,9 @@ module xilinx_alveo_usplus_vpd_cardinfo
     localparam int PREFIX_LEN = 4 + int'(FLASH_LEN) + int'(CMS_LEN);
     localparam int PREFIX_ADDR_WID = $clog2(PREFIX_LEN);
     localparam logic [0:PREFIX_LEN-1][7:0] PREFIX = {
-        xilinx_pci_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET,
+        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET,
         FLASH_LEN, FLASH_LABEL, FLASH_HEX[FLASH_HEX_LEN-1:0], 8'b0,
-        xilinx_pci_pkg::CARD_INFO_KEY__CMS_REG_OFFSET,
+        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CMS_REG_OFFSET,
         CMS_LEN, CMS_LABEL, CMS_HEX[CMS_HEX_LEN-1:0], 8'b0
     };
 

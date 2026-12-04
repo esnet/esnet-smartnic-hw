@@ -4,8 +4,7 @@ COMPONENT_ROOT := ../../..
 include $(COMPONENT_ROOT)/config.mk
 
 TOP = xilinx_alveo_vpd_wrapper
-SRC_FILES = ../../rtl/src/xilinx_alveo_vpd.sv
-SUBCOMPONENTS = xilinx.alveo.cardinfo.rtl xilinx.pci.rtl xilinx.alveo.pkg xilinx.alveo.regio.rtl xilinx.jtag.rtl axi4l.rtl@common
+SUBCOMPONENTS = xilinx.alveo.vpd.rtl xilinx.alveo.cardinfo.rtl xilinx.pci.rtl xilinx.alveo.pkg xilinx.alveo.regio.rtl xilinx.jtag.rtl axi4l.rtl@common
 
 all: opt validate
 pre_synth: _pre_synth
