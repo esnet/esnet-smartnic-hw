@@ -11,6 +11,10 @@ regs:
   - name: mb_resetn_reg
     access: rw
   - meta:
+      pad_until: 0x20c30
+# cms_ready is an undocumented register used by loadsc to detect when the CMS microblaze is ready
+  - name: cms_ready
+  - meta:
       pad_until: 0x22000
   - name: host_intc
     fields:
@@ -296,3 +300,16 @@ regs:
       pad_until: 0x29000
   - name: mailbox
     count: 37
+
+# This block of build_info_* registers is undocumented, but appears in a loadsc
+# header file.  The build_info_viv_id_version register is read by loadsc during
+# early init of that tool.
+  - meta:
+      pad_until: 0x2a000
+  - name: build_info_viv_id_version
+  - name: build_info_major_minor_version
+  - name: build_info_patch_core_revision
+  - name: build_info_perforce_cl
+  - name: build_info_reserved_tag
+  - name: build_info_scratch
+    access: rw
