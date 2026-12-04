@@ -6,7 +6,7 @@ blocks:
   qspi: &qspi
     !include ../src/xilinx/qspi/regio/qspi.yaml
   cms: &cms
-    !include ../src/xilinx/cms/regio/cms.yaml
+    !include ../src/xilinx/alveo/usplus/cms/regio/cms.yaml
 
 decoders:
   qdma_decoder: &qdma_decoder

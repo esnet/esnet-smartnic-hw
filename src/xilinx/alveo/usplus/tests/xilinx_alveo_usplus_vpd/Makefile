@@ -1,4 +1,7 @@
-SRC_FILES = ../../../rtl/src/xilinx_alveo_vpd.sv ../../rtl/src/xilinx_alveo_usplus_card_info.sv
+SRC_FILES = \
+    ../../../rtl/src/xilinx_alveo_vpd.sv \
+    ../../rtl/src/xilinx_alveo_usplus_card_info.sv \
+    ../../rtl/src/xilinx_cms_cardinfo_fetch_fsm.sv
 SUBCOMPONENTS = \
     xilinx.alveo.pkg \
     xilinx.alveo.regio.rtl \
@@ -7,7 +10,6 @@ SUBCOMPONENTS = \
     xilinx.pci.rtl \
     xilinx.alveo.usplus.pkg \
     xilinx.pci.verif \
-    xilinx.cms.rtl \
-    xilinx.cms.verif
+    xilinx.alveo.usplus.cms.verif
 ELAB_OPTS = --debug typical
 include ../test_base.mk

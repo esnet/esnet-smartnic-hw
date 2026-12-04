@@ -22,7 +22,7 @@ SIM ?= xsim
 # ----------------------------------------------------
 # Additional sources
 # ----------------------------------------------------
-SRC_FILES =
+SRC_FILES = $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_cms_cardinfo_fetch_fsm.sv
 
 # Exercise the independent ONS bridge with the same integration tests.
 ONS_VPD ?= 0
@@ -48,8 +48,7 @@ SUBCOMPONENTS = \
     axi4l.verif@common \
     pci.vpd.pkg@common \
     pci.vpd.verif@common \
-    xilinx.cms.rtl \
-    xilinx.cms.verif \
+    xilinx.alveo.usplus.cms.verif \
     xilinx.pci.pkg \
     xilinx.pci.rtl \
     xilinx.pci.verif

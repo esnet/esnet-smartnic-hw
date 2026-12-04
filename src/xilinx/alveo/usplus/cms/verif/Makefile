@@ -1,7 +1,7 @@
 # -----------------------------------------------
 # Component setup
 # -----------------------------------------------
-COMPONENT_ROOT := ../..
+COMPONENT_ROOT := ../../../..
 
 include $(COMPONENT_ROOT)/config.mk
 
@@ -24,7 +24,7 @@ SRC_LIST_FILES =
 # ----------------------------------------------------
 SUBCOMPONENTS = \
     axi4l.rtl@$(COMMON_LIB_NAME) \
-    xilinx.cms.regio.rtl
+    xilinx.alveo.usplus.cms.regio.rtl
 EXT_LIBS =
 
 # ----------------------------------------------------

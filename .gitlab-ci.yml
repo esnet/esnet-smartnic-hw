@@ -174,8 +174,8 @@ sim_platform:
     - grep 'PASSED.*suites passing' examples/p2p/tests.smartnic/regression/run_$SEED/sim.log
     - make -s -C src/smartnic_250mhz/tests/regression
     - grep 'PASSED.*suites passing' src/smartnic_250mhz/tests/regression/run_$SEED/sim.log
-    - make -s -C src/xilinx/cms/tests/regression
-    - grep 'PASSED.*suites passing' src/xilinx/cms/tests/regression/run_$SEED/sim.log
+    - make -s -C src/xilinx/alveo/usplus/tests/xilinx_cms_cardinfo_fetch
+    - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_cms_cardinfo_fetch/run_$SEED/sim.log
     - make -s -C src/xilinx/pci/tests/regression
     - grep 'PASSED.*suites passing' src/xilinx/pci/tests/regression/run_$SEED/sim.log
   artifacts:
@@ -188,7 +188,7 @@ sim_platform:
         - src/smartnic_app/tests.smartnic/regression/run_*/tests.xml
         - examples/p2p/tests.smartnic/regression/run_*/tests.xml
         - src/smartnic_250mhz/tests/regression/run_*/tests.xml
-        - src/xilinx/cms/tests/regression/run_*/tests.xml
+        - src/xilinx/alveo/usplus/tests/xilinx_cms_cardinfo_fetch/run_*/tests.xml
         - src/xilinx/pci/tests/regression/run_*/tests.xml
     when: always
   timeout: 8h

@@ -1,4 +1,10 @@
-# Card information acquisition
+# Alveo UltraScale+ CMS
+
+The CMS component contains the vendor IP, AXI-Lite wrapper, register map, and
+behavioral model. The CMS wrapper test uses a functional netlist exported from
+the synthesized IP checkpoint.
+
+## Card information acquisition
 
 `xilinx_cms_cardinfo_fetch_fsm` owns a 50 MHz CMS AXI-Lite interface during
 startup. It debounces reset, starts the MicroBlaze, waits for firmware
@@ -21,8 +27,8 @@ interface and transaction engine for 16 cycles and releases the interface
 for host access. Acquisition and resource release are independent of the
 VPD consumer.
 
-Run the fetch tests with:
+The fetch test runs the FSM against the CMS behavioral model.
 
 ```sh
-make -C src/xilinx/cms/tests/xilinx_cms_cardinfo_fetch
+make -C src/xilinx/alveo/usplus/tests/xilinx_cms_cardinfo_fetch
 ```
