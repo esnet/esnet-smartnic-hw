@@ -205,19 +205,19 @@ module xilinx_alveo_usplus_vpd_unit_test;
         flash_offset = vpd_r_get_record_value(records, "VF");
         cms_offset = vpd_r_get_record_value(records, "VC");
         if (expect_sn) begin
-            `FAIL_UNLESS_EQUAL(flash_offset.size(), flash_text.len() + 1);
-            `FAIL_UNLESS_EQUAL(cms_offset.size(), cms_text.len() + 1);
-            if (flash_offset.size() == flash_text.len() + 1) begin
+            `FAIL_UNLESS_EQUAL(flash_offset.size(), flash_text.len());
+            `FAIL_UNLESS_EQUAL(cms_offset.size(), cms_text.len());
+            if (flash_offset.size() == flash_text.len()) begin
                 foreach (flash_offset[i]) begin
-                    `FAIL_UNLESS_EQUAL(flash_offset[i], i == flash_text.len() ? 0 : flash_text.getc(i));
+                    `FAIL_UNLESS_EQUAL(flash_offset[i], flash_text.getc(i));
                 end
             end
-            if (cms_offset.size() == cms_text.len() + 1) begin
+            if (cms_offset.size() == cms_text.len()) begin
                 foreach (cms_offset[i]) begin
-                    `FAIL_UNLESS_EQUAL(cms_offset[i], i == cms_text.len() ? 0 : cms_text.getc(i));
+                    `FAIL_UNLESS_EQUAL(cms_offset[i], cms_text.getc(i));
                 end
             end
-            `FAIL_UNLESS_EQUAL(sn.size(), 13);
+            `FAIL_UNLESS_EQUAL(sn.size(), 12);
         end else begin
             `FAIL_UNLESS_EQUAL(flash_offset.size(), 0);
             `FAIL_UNLESS_EQUAL(cms_offset.size(), 0);

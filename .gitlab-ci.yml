@@ -176,6 +176,10 @@ sim_platform:
     - grep 'PASSED.*suites passing' src/smartnic_250mhz/tests/regression/run_$SEED/sim.log
     - make -s -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_cms_cardinfo
     - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_cms_cardinfo/run_$SEED/sim.log
+    - make -s -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd
+    - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_pci_vpd/run_$SEED/sim.log
+    - make -s -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext
+    - grep 'PASSED.*suites passing' src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext/run_$SEED/sim.log
     - make -s -C src/xilinx/pci/tests/regression
     - grep 'PASSED.*suites passing' src/xilinx/pci/tests/regression/run_$SEED/sim.log
   artifacts:
@@ -189,6 +193,8 @@ sim_platform:
         - examples/p2p/tests.smartnic/regression/run_*/tests.xml
         - src/smartnic_250mhz/tests/regression/run_*/tests.xml
         - src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_cms_cardinfo/run_*/tests.xml
+        - src/xilinx/alveo/usplus/tests/xilinx_pci_vpd/run_*/tests.xml
+        - src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext/run_*/tests.xml
         - src/xilinx/pci/tests/regression/run_*/tests.xml
     when: always
   timeout: 8h

@@ -93,6 +93,17 @@ Run the management integration test with:
 make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_vpd
 ```
 
+The CMS-backed PCI VPD tests exercise image construction and configuration-space
+access, including byte enables, function isolation, burst writes, concurrent
+reads, and reset recovery.
+
+```sh
+make -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd
+make -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext
+```
+
+Set `ONS_VPD=1` to select the ONS image builder and configuration-space bridge.
+
 The provider test checks static offset formatting, the complete dynamic
 cache, accesses crossing byte 255 and reset behavior:
 

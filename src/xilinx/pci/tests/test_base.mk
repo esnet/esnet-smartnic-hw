@@ -20,38 +20,13 @@ waves ?= OFF
 SIM ?= xsim
 
 # ----------------------------------------------------
-# Additional sources
-# ----------------------------------------------------
-SRC_FILES = $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
-
-# Exercise the independent ONS bridge with the same integration tests.
-ONS_VPD ?= 0
-ifeq ($(ONS_VPD),1)
-SRC_FILES += $(ONS_ROOT)/src/system_config/system_config_vpd.sv \
-             $(ONS_ROOT)/src/qdma_subsystem/qdma_pci_cfg_ext_vpd.sv \
-             $(ONS_ROOT)/src/utility/level_trigger_cdc.sv
-override DEFINES += ONS_VPD
-else
-SRC_FILES += $(SMARTNIC_ROOT)/src/xilinx/alveo/usplus/rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv
-endif
-
-# ----------------------------------------------------
 # Dependencies
 #   List subcomponent and external library dependencies
 #   (see $SCRIPTS_ROOT/Makefiles/templates/dependencies.mk for details)
 # ----------------------------------------------------
 SUBCOMPONENTS = \
-    xilinx.qdma.rtl \
-    sync.rtl@common \
-    axi4l.rtl@common \
-    axi4s.rtl@common \
-    axi4l.verif@common \
-    pci.vpd.pkg@common \
     pci.vpd.verif@common \
-    xilinx.alveo.usplus.cms.verif \
-    xilinx.pci.pkg \
-    xilinx.pci.rtl \
-    xilinx.pci.verif
+    xilinx.pci.rtl
 
 EXT_LIBS =
 
