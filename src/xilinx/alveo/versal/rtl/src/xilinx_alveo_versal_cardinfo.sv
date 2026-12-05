@@ -2,6 +2,7 @@
 module xilinx_alveo_versal_cardinfo (
     input  logic                          srst,
     axi4l_intf.peripheral                 axil_if,
+    axi4l_intf.peripheral                 axil_cardinfo,
     xilinx_alveo_cardinfo_intf.provider   card_info_if
 );
     import axi4l_pkg::*;
@@ -193,6 +194,52 @@ module xilinx_alveo_versal_cardinfo (
                 end else rd_resp = RESP_SLVERR;
             end
         endcase
+    end
+
+    // =========================================================================
+    // Host diagnostics in the provider clock domain
+    // =========================================================================
+    axi4l_intf axil_host_regs ();
+    cardinfo_reg_intf host_regs ();
+    logic clear_lookup_error_write;
+    logic lookup_error;
+
+    axi4l_intf_cdc i_axil_cdc__host (
+        .axi4l_if_from_controller ( axil_cardinfo ),
+        .clk_to_peripheral        ( clk ),
+        .axi4l_if_to_peripheral   ( axil_host_regs )
+    );
+
+    cardinfo_reg_blk i_cardinfo_reg_blk (
+        .axil_if    ( axil_host_regs ),
+        .reg_blk_if ( host_regs )
+    );
+
+    assign host_regs.status_nxt_v = 1'b1;
+    assign host_regs.status_nxt = '{
+        valid: valid,
+        busy: busy,
+        rejected: rejected,
+        failed: failed,
+        lookup_error: lookup_error,
+        length: published_length
+    };
+
+    // The register block allows one outstanding write. Qualify the command
+    // event with the bit and low-byte strobe of that write.
+    always_ff @(posedge clk) begin
+        if (!axil_host_regs.aresetn) clear_lookup_error_write <= 1'b0;
+        else if (axil_host_regs.wvalid && axil_host_regs.wready)
+            clear_lookup_error_write <= axil_host_regs.wstrb[0] && axil_host_regs.wdata[0];
+    end
+
+    always_ff @(posedge clk) begin
+        if (srst) lookup_error <= 1'b0;
+        else if (card_info_if.rsp_valid &&
+                 card_info_if.rsp_status == xilinx_alveo_cardinfo_pkg::FIELD_ERROR)
+            lookup_error <= 1'b1;
+        else if (axil_host_regs.aresetn && host_regs.command_wr_evt && clear_lookup_error_write)
+            lookup_error <= 1'b0;
     end
 
     // =========================================================================

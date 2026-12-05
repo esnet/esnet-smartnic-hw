@@ -40,6 +40,21 @@ function numbers cannot alias PF0 or PF1 through the adapter.
 The common Alveo `build/xilinx_alveo_vpd` provides an out-of-context synthesis build
 with 100 MHz storage and 250 MHz configuration clocks.
 
+## Host card-info registers
+
+The Versal hardware decoder exposes the provider's host register block at
+BAR2 + `0x204000`.
+
+| Offset within BAR2 | Register | Contents |
+|---|---|---|
+| `0x204000` | `status` | Publication valid, busy, rejected and failed in bits 0–3, sticky lookup error in bit 4, published length in bits 13–5 |
+| `0x204004` | `command` | Write bit 0 as one to clear the lookup-error diagnostic |
+
+The host monitor takes the publication state from the RPU-facing peripheral.
+The diagnostic is set when a field lookup returns an error. Clearing it
+leaves the published data and firmware status intact. A later lookup error
+sets it again, and PCIe reset preserves it.
+
 ## Firmware card-info cache
 
 `xilinx_alveo_versal_cardinfo` accepts a firmware-published byte cache through

@@ -66,5 +66,8 @@ module xilinx_alveo_versal_card_info_wrapper (
     assign card_data_valid = card_info_if.data_valid;
     assign card_data = card_info_if.data;
 
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
+
     xilinx_alveo_versal_cardinfo DUT (.*);
 endmodule : xilinx_alveo_versal_card_info_wrapper

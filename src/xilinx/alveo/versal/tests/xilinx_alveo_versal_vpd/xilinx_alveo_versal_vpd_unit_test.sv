@@ -38,9 +38,13 @@ module xilinx_alveo_versal_vpd_unit_test;
         .rst_out ( cfg_srst )
     );
 
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
+
     xilinx_alveo_versal_cardinfo cache (
         .srst,
         .axil_if ( firmware_if ),
+        .axil_cardinfo,
         .card_info_if ( provider_if )
     );
 

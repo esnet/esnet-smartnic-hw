@@ -66,6 +66,9 @@ module xilinx_alveo_versal_vpd_wrapper (
     assign rresp = axil_if.rresp;
     assign axil_if.rready = rready;
 
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
+
     xilinx_alveo_versal_cardinfo i_cache (.*);
 
     xilinx_alveo_cardinfo_intf consumer_if (.clk(clk));

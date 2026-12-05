@@ -66,6 +66,7 @@ module xilinx_alveo_versal_shell
     // =========================================================================
     // Firmware card-info cache in the free-running system clock domain
     // =========================================================================
+    axi4l_intf axil_cardinfo ();
     xilinx_alveo_cardinfo_intf card_info_if (.clk(sys_clk_100mhz));
     logic [4:0] card_info_startup_count = '0;
     logic card_info_srst = 1'b1;
@@ -80,6 +81,7 @@ module xilinx_alveo_versal_shell
     xilinx_alveo_versal_cardinfo i_xilinx_alveo_versal_card_info (
         .srst ( card_info_srst ),
         .axil_if ( card_info_axil_if ),
+        .axil_cardinfo,
         .card_info_if
     );
 
@@ -198,6 +200,7 @@ module xilinx_alveo_versal_shell
     xilinx_alveo_versal_decoder i_xilinx_alveo_versal_decoder (
         .axil_if        ( axil_hw       ),
         .qdma_axil_if   ( axil_qdma_st  ),
+        .cardinfo_axil_if ( axil_cardinfo ),
         .dcmac0_axil_if ( axil_dcmac[0] ),
         .dcmac1_axil_if ( axil_dcmac[1] )
     );

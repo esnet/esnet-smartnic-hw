@@ -10,14 +10,35 @@ module xilinx_alveo_versal_card_info_unit_test;
     logic clk;
     logic srst;
     logic aresetn;
+    logic host_clk;
+    logic host_aresetn;
+    localparam int HOST_STATUS = 'h4000 + cardinfo_reg_pkg::OFFSET_STATUS;
+    localparam int HOST_COMMAND = 'h4000 + cardinfo_reg_pkg::OFFSET_COMMAND;
     axi4l_intf axil_if ();
     xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
     axi4l_verif_pkg::axi4l_reg_agent #() reg_agent;
+    axi4l_verif_pkg::axi4l_reg_agent #() host_agent;
+    axi4l_intf axil_host ();
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf axil_unused [3] ();
 
     `SVUNIT_CLK_GEN(clk, 5ns);
+    `SVUNIT_CLK_GEN(host_clk, 3ns);
+    assign axil_host.aclk = host_clk;
+    assign axil_host.aresetn = host_aresetn;
     assign axil_if.aclk = clk;
     assign axil_if.aresetn = aresetn;
 
+    xilinx_alveo_versal_decoder i_hw_decoder (
+        .axil_if          ( axil_host ),
+        .qdma_axil_if     ( axil_unused[0] ),
+        .cardinfo_axil_if ( axil_cardinfo ),
+        .dcmac0_axil_if   ( axil_unused[1] ),
+        .dcmac1_axil_if   ( axil_unused[2] )
+    );
+    for (genvar i = 0; i < 3; i++) begin : g_term
+        axi4l_intf_peripheral_term i_term (.axi4l_if(axil_unused[i]));
+    end
     xilinx_alveo_versal_cardinfo DUT (.*);
 
     function void build();
@@ -25,18 +46,24 @@ module xilinx_alveo_versal_card_info_unit_test;
         reg_agent = new("firmware", 1000, 1000);
         reg_agent.axil_vif = axil_if;
         reg_agent.set_random_aw_w_alignment(1);
+        host_agent = new("host", 1000, 1000);
+        host_agent.axil_vif = axil_host;
+        host_agent.set_random_aw_w_alignment(1);
     endfunction
 
     task setup();
         svunit_ut.setup();
         srst = 1;
         aresetn = 0;
+        host_aresetn = 0;
         card_info_if.req = 0;
         card_info_if.req_field = FIELD_COUNT;
         reg_agent.idle();
+        host_agent.idle();
         repeat (4) @(negedge clk);
         srst = 0;
         aresetn = 1;
+        host_aresetn = 1;
         repeat (4) @(negedge clk);
     endtask
 
@@ -156,6 +183,7 @@ module xilinx_alveo_versal_card_info_unit_test;
         `SVTEST_END
 
         `SVTEST(reject_uninitialized_byte_and_retry)
+            cardinfo_reg_pkg::reg_status_t host_status;
             reg_agent.write_byte(OFFSET_PAYLOAD[0], 8'haa);
             reg_agent.write_byte(OFFSET_PAYLOAD[0] + 2, 8'hcc);
             write_reg(OFFSET_LENGTH, 3);
@@ -164,6 +192,9 @@ module xilinx_alveo_versal_card_info_unit_test;
             check_reg(OFFSET_STATUS, 4);
             `FAIL_IF(card_info_if.published);
             `FAIL_IF(card_info_if.provider_error);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.rejected);
+            `FAIL_IF(host_status.valid || host_status.busy || host_status.failed);
             reg_agent.write_byte(OFFSET_PAYLOAD[0] + 1, 8'hbb);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
@@ -185,18 +216,26 @@ module xilinx_alveo_versal_card_info_unit_test;
         `SVTEST_END
 
         `SVTEST(maximum_length_and_busy_write_protection)
+            cardinfo_reg_pkg::reg_status_t host_status;
             for (int i = 0; i < 128; i++) write_reg(OFFSET_PAYLOAD[0] + i*4, {byte'(4*i+3), byte'(4*i+2), byte'(4*i+1), byte'(4*i)});
             write_reg(OFFSET_LENGTH, 511);
             write_reg(OFFSET_COMMAND, 1);
             `FAIL_UNLESS(DUT.busy);
             `FAIL_IF(card_info_if.published);
             `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 0);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.busy);
+            `FAIL_IF(host_status.valid);
             write_reg(OFFSET_PAYLOAD[0], '1, 1);
             write_reg(OFFSET_LENGTH, 1, 1);
             write_reg(OFFSET_COMMAND, 2, 1);
             wait_complete();
             `FAIL_UNLESS(card_info_if.published);
             `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 511);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.valid);
+            `FAIL_IF(host_status.busy);
+            `FAIL_UNLESS_EQUAL(host_status.length, 511);
             for (int i = 0; i < 128; i++)
                 check_reg(OFFSET_PAYLOAD[0] + i*4, {byte'(4*i+3), byte'(4*i+2), byte'(4*i+1), byte'(4*i)});
         `SVTEST_END
@@ -285,10 +324,52 @@ module xilinx_alveo_versal_card_info_unit_test;
             `FAIL_IF(card_info_if.rsp_valid || card_info_if.data_valid);
         `SVTEST_END
 
+        `SVTEST(host_lookup_diagnostic_and_clear)
+            cardinfo_reg_pkg::reg_status_t host_status;
+            // The firmware can publish these two written bytes. Field lookup
+            // fails because the value length extends beyond the snapshot.
+            write_reg(OFFSET_PAYLOAD[0], 32'h00000821);
+            write_reg(OFFSET_LENGTH, 2);
+            write_reg(OFFSET_COMMAND, 1);
+            wait_complete();
+            check_field(FIELD_CARD_SN, "", FIELD_ERROR);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.valid && host_status.lookup_error);
+            `FAIL_UNLESS_EQUAL(host_status.length, 2);
+            `FAIL_IF(host_status.failed || host_status.rejected);
+
+            @(negedge host_clk);
+            host_aresetn = 0;
+            repeat (16) @(negedge host_clk);
+            host_aresetn = 1;
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.lookup_error);
+
+            host_agent.write_reg(HOST_COMMAND, 0);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.lookup_error);
+            host_agent.write_reg(HOST_COMMAND, 1);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.valid);
+            `FAIL_IF(host_status.lookup_error);
+
+            check_field(FIELD_CARD_SN, "", FIELD_ERROR);
+            host_agent.write_byte(HOST_COMMAND + 1, 8'hff);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.valid && host_status.lookup_error);
+            check_reg(OFFSET_STATUS, 1);
+            check_reg(OFFSET_PAYLOAD[0], 32'h00000821);
+            write_reg(OFFSET_LENGTH, 3, 1);
+        `SVTEST_END
+
         `SVTEST(terminal_failure_and_provider_reset)
+            cardinfo_reg_pkg::reg_status_t host_status;
             write_reg(OFFSET_COMMAND, 2);
             check_reg(OFFSET_STATUS, 8);
             `FAIL_UNLESS(card_info_if.provider_error);
+            host_agent.read_reg(HOST_STATUS, host_status);
+            `FAIL_UNLESS(host_status.failed);
+            `FAIL_IF(host_status.valid || host_status.lookup_error);
             write_reg(OFFSET_PAYLOAD[0], 0, 1);
             write_reg(OFFSET_LENGTH, 4, 1);
             write_reg(OFFSET_COMMAND, 1, 1);
