@@ -66,6 +66,7 @@ module xilinx_alveo_vpd_static_unit_test;
         .srst,
         .ready,
         .axil_if ( axil_vpd ),
+        .card_info_consumer_srst(),
         .card_info_if
     );
 

@@ -12,8 +12,10 @@ module xilinx_alveo_vpd_image #(
 ) (
     pci_vpd_intf.peripheral vpd_if,
     input  logic            srst,
+    input  logic            rebuild,
 
     output logic        init_done,
+    output logic        init_busy,
     output logic        init_error,
     output logic        init_timeout,
     output logic        init_early_read,
@@ -35,6 +37,9 @@ module xilinx_alveo_vpd_image #(
     end
 
     wire clk = vpd_if.clk;
+    // A software rebuild resets the image builder while the byte port keeps
+    // responding to pending PCIe reads.
+    wire init_srst = srst || rebuild;
     wire vpd_req = vpd_if.req;
     wire vpd_wr_rd_n = vpd_if.wr_rd_n;
     wire [14:0] vpd_addr = vpd_if.addr;
@@ -206,6 +211,7 @@ module xilinx_alveo_vpd_image #(
     logic                         __init_done;
     logic                         __init_error;
     logic                         __init_timeout;
+    logic                         init_terminal;
 
     field_t                       field;
     logic [7:0]                   field_byte_idx;
@@ -307,11 +313,11 @@ module xilinx_alveo_vpd_image #(
     end
 
     // Request fields in VPD keyword order.
-    assign field_if.req = state == REQUEST_FIELD && !srst && !field_if.srst;
+    assign field_if.req = state == REQUEST_FIELD && !init_srst && !field_if.srst;
     assign field_if.req_field = field;
 
     always_ff @(posedge clk) begin
-        if (srst) state <= RESET;
+        if (init_srst) state <= RESET;
         else      state <= nxt_state;
 
         if (state == INITIALIZE) field <= FIELD_FLASH_REG_OFFSET;
@@ -404,6 +410,8 @@ module xilinx_alveo_vpd_image #(
         if (vpd_state == VPD_RD_VALUE) field_read_data <= field_buffer[field_read_addr];
     end
 
+    assign init_busy = !init_terminal;
+
     assign __init_timeout = CARD_INFO_EN && !__init_done && !__init_error &&
                             init_time_ms >= CARD_INFO_TIMEOUT_MS;
 
@@ -424,7 +432,7 @@ module xilinx_alveo_vpd_image #(
     //   - writing end tag
     initial vpd_state = VPD_RESET;
     always @(posedge clk) begin
-        if (srst) vpd_state <= VPD_RESET;
+        if (init_srst) vpd_state <= VPD_RESET;
         else      vpd_state <= nxt_vpd_state;
     end
 
@@ -613,9 +621,10 @@ module xilinx_alveo_vpd_image #(
     assign vpd_init_rd_data = vpd_ram_rd_data;
 
     // Drive init_* status outputs
-    always_ff @(posedge clk or posedge srst) begin
-        if (srst) begin
+    always_ff @(posedge clk or posedge init_srst) begin
+        if (init_srst) begin
             init_done <= 1'b0;
+            init_terminal <= 1'b0;
             init_error <= 1'b0;
             init_timeout <= 1'b0;
             init_early_read <= 1'b0;
@@ -623,6 +632,7 @@ module xilinx_alveo_vpd_image #(
             init_time_ms <= '0;
         end else begin
             init_done <= init_done_mask ? 1'b0 : __init_done;
+            init_terminal <= __init_done || __init_error;
             init_error <= __init_error;
             if (__init_timeout) init_timeout <= 1'b1;
             if (!__init_done && !__init_error) begin

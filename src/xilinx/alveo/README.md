@@ -72,13 +72,20 @@ The Alveo VPD register block occupies BAR2 + `0x1000` on both architectures:
 | Offset | Register | Contents |
 |--------|----------|----------|
 | `0x1000` | `control` | Bit 0 masks completion and selects static VPD reads |
-| `0x1004` | `status` | Completion, error, early read, elapsed milliseconds and timeout |
+| `0x1004` | `status` | Completion, error, early read, elapsed milliseconds, timeout and busy (bit 18) |
 | `0x1008` | `card_info` | Provider valid/error and nine-bit cache length |
+| `0x100c` | `command` | Write bit 0 as one to request a rebuild while idle |
 
 AXI-Lite accesses cross into the VPD clock domain. Host reset clears software
 control registers independently of VPD initialization. Readiness is asserted
 on initialization completion or error. Provider errors and the six-second
 watchdog select static fallback without card-specific records.
+
+A rebuild restarts VPD initialization and the consumer end of the card-info
+crossing. The provider retains its published snapshot. PCIe configuration
+access stays active and serves static VPD until initialization completes.
+Rebuild requests during a build are ignored. Poll `status.busy` for build
+progress even when `control.init_done_mask` is set.
 
 ## VPD image construction
 
@@ -129,8 +136,8 @@ or expiry of `CARD_INFO_TIMEOUT_MS` terminates initialization with
 initialization, including missing byte responses. Expiry also sets sticky
 `init_timeout`.
 The default is 6000 ms; supported values are 1 through 16383 ms. Completion
-and error are terminal until `srst`, so late provider results cannot replace
-the selected image. A host reading across successful initialization should
+and error persist until a rebuild or initialization reset, so late provider
+results cannot replace the selected image. A host reading across successful initialization should
 wait for readiness first or retry if its checksum check fails, since the
 static-to-complete transition can occur between byte accesses.
 

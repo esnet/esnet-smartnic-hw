@@ -4,6 +4,7 @@ module xilinx_alveo_usplus_vpd_unit_test;
     import svunit_pkg::svunit_testcase;
     import xilinx_pci_verif_pkg::*;
     import pci_vpd_verif_pkg::*;
+    import xilinx_alveo_vpd_reg_pkg::*;
     string name = "xilinx_alveo_usplus_vpd_ut";
     svunit_testcase svunit_ut;
     logic clk, cfg_clk;
@@ -63,8 +64,16 @@ module xilinx_alveo_usplus_vpd_unit_test;
     assign init_early_read = DUT.init_early_read;
     assign init_time_ms = DUT.init_time_ms;
 
+    logic card_info_consumer_srst;
+    int rebuild_count;
+
+    always @(posedge vpd_clk) begin
+        if (srst) rebuild_count <= 0;
+        else if (card_info_consumer_srst) rebuild_count <= rebuild_count + 1;
+    end
+
     xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
-        .consumer_srst ( srst ),
+        .consumer_srst ( card_info_consumer_srst ),
         .card_info_if_from_provider ( card_info_if ),
         .card_info_if_to_consumer ( card_info_if__vpd )
     );
@@ -88,6 +97,7 @@ module xilinx_alveo_usplus_vpd_unit_test;
         .srst,
         .ready,
         .axil_if ( axil_vpd ),
+        .card_info_consumer_srst,
         .card_info_if ( card_info_if__vpd )
     );
 
@@ -231,12 +241,58 @@ module xilinx_alveo_usplus_vpd_unit_test;
             `FAIL_UNLESS(ready && status[0]);
         `SVTEST_END
 
+        `SVTEST(rebuild_reuses_snapshot_and_keeps_pcie_access)
+            reg_status_t vpd_status;
+            byte keyword_byte;
+            wait(ready);
+            release_host();
+            reg_agent.write_reg(OFFSET_COMMAND, 0);
+            `FAIL_UNLESS_EQUAL(rebuild_count, 0);
+
+            reg_agent.write_reg(OFFSET_COMMAND, 1);
+            reg_agent.read_reg(OFFSET_STATUS, vpd_status);
+            `FAIL_UNLESS(vpd_status.busy);
+            `FAIL_IF(vpd_status.init_done || vpd_status.init_error || cfg_srst);
+            `FAIL_UNLESS(card_info_if.published && !card_info_if.srst);
+            `FAIL_UNLESS_EQUAL(rebuild_count, 1);
+            reg_agent.write_reg(OFFSET_COMMAND, 1);
+            // The static image starts its variable area with RV.
+            vpd_agents[0].read_byte(DUT.i_xilinx_alveo_vpd_image.VPD_STATIC_SIZE, keyword_byte);
+            `FAIL_UNLESS_EQUAL(keyword_byte, 8'h52);
+            `FAIL_UNLESS_EQUAL(rebuild_count, 1);
+
+            wait(ready);
+            reg_agent.read_reg(OFFSET_STATUS, vpd_status);
+            `FAIL_UNLESS(vpd_status.init_done);
+            `FAIL_IF(vpd_status.init_error || vpd_status.busy);
+            check_vpd(1, 1);
+
+            // A write to the upper byte cannot replay the previous command.
+            reg_agent.write_byte(OFFSET_COMMAND + 1, 8'hff);
+            reg_agent.read_reg(OFFSET_STATUS, vpd_status);
+            `FAIL_IF(vpd_status.busy);
+            `FAIL_UNLESS_EQUAL(rebuild_count, 1);
+
+            reg_agent.write_reg(OFFSET_COMMAND, 1);
+            wait(rebuild_count == 2);
+            wait(ready);
+            check_vpd(0, 1);
+        `SVTEST_END
+
         `SVTEST(diagnostic_mask_exports_static_vpd)
+            reg_status_t vpd_status;
             wait(ready);
             release_host();
             reg_agent.write_reg(0, 1);
             repeat (64) @(negedge clk);
             `FAIL_IF(ready || status[0] || status[1]);
+            reg_agent.read_reg(OFFSET_STATUS, vpd_status);
+            `FAIL_IF(vpd_status.busy);
+            check_vpd(0, 0);
+            reg_agent.write_reg(OFFSET_COMMAND, 1);
+            `FAIL_UNLESS_EQUAL(rebuild_count, 1);
+            wait(!DUT.init_busy);
+            `FAIL_IF(ready || init_done || init_error);
             check_vpd(0, 0);
             reg_agent.write_reg(0, 0);
             repeat (64) @(negedge clk);

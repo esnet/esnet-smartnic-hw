@@ -10,6 +10,7 @@ module xilinx_alveo_vpd_init_unit_test;
     svunit_testcase svunit_ut;
     logic clk;
     logic srst;
+    logic rebuild;
     logic provider_srst;
     logic card_info_vld;
     logic card_info_error;
@@ -52,8 +53,8 @@ module xilinx_alveo_vpd_init_unit_test;
             .BUILD_GIT_HASH("01234567"),
             .BUILD_TIMESTAMP_STR("2026-11-25")
         ) DUT (
-            .vpd_if(vpd_if[g]), .srst,
-            .init_done(init_done[g]), .init_error(init_error[g]),
+            .vpd_if(vpd_if[g]), .srst, .rebuild,
+            .init_done(init_done[g]), .init_busy(), .init_error(init_error[g]),
             .init_timeout(init_timeout[g]), .init_early_read(init_early_read[g]),
             .init_time_ms(init_time_ms[g]), .init_done_mask(1'b0),
             .field_if(field_if[g])
@@ -86,6 +87,7 @@ module xilinx_alveo_vpd_init_unit_test;
     task setup();
         svunit_ut.setup();
         srst = 1;
+        rebuild = 0;
         provider_srst = 0;
         card_info_vld = 0;
         card_info_error = 0;
@@ -489,6 +491,21 @@ module xilinx_alveo_vpd_init_unit_test;
             records = vpd_parse_vpd_r(image);
             `FAIL_UNLESS(records.valid && records.checksum_ok);
             check_record(records, "PN", "V80");
+        `SVTEST_END
+
+        `SVTEST(read_coincident_with_rebuild)
+            wait(init_done[0]);
+            @(negedge clk);
+            rebuild = 1;
+            vpd_if[0].addr = 0;
+            vpd_if[0].wr_rd_n = 0;
+            vpd_if[0].req = 1;
+            @(negedge clk);
+            `FAIL_UNLESS(vpd_if[0].rd_vld);
+            `FAIL_UNLESS_EQUAL(vpd_if[0].rd_data, 8'h82);
+            rebuild = 0;
+            vpd_if[0].req = 0;
+            wait(init_done[0]);
         `SVTEST_END
 
         `SVTEST(read_only_and_out_of_range)

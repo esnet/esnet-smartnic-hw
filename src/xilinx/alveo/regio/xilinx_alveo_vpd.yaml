@@ -26,6 +26,9 @@ regs:
         width: 14
       - name: init_timeout
         width: 1
+      - name: busy
+        width: 1
+        info: Image initialization or rebuild is active, independent of the completion mask.
 
   - name: card_info
     fields:
@@ -35,3 +38,10 @@ regs:
         width: 1
       - name: length
         width: 9
+
+  - name: command
+    access: wr_evt
+    fields:
+      - name: rebuild
+        width: 1
+        info: Write one while idle to rebuild VPD from the current card-info snapshot.

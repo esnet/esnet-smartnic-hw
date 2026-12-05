@@ -45,8 +45,9 @@ module xilinx_alveo_versal_vpd_unit_test;
     );
 
     // Match the common shell's provider boundary, including coherent status.
+    logic card_info_consumer_srst;
     xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
-        .consumer_srst ( srst ),
+        .consumer_srst ( card_info_consumer_srst ),
         .card_info_if_from_provider ( provider_if ),
         .card_info_if_to_consumer ( consumer_if )
     );
@@ -63,6 +64,7 @@ module xilinx_alveo_versal_vpd_unit_test;
         .ready,
         .cfg_ext_if,
         .axil_if ( host_if ),
+        .card_info_consumer_srst,
         .card_info_if ( consumer_if )
     );
 

@@ -36,8 +36,8 @@ module xilinx_alveo_usplus_qdma_wrapper_unit_test;
         .cfg_ext_if, .vpd_cfg_srst(!dma_aresetn), .vpd_srst(!dma_aresetn), .vpd_if
     );
     xilinx_alveo_vpd_image #(.CARD_INFO_EN(0)) i_vpd (
-        .vpd_if, .srst(!dma_aresetn),
-        .init_done(), .init_error(), .init_timeout(), .init_early_read(), .init_time_ms(),
+        .vpd_if, .srst(!dma_aresetn), .rebuild(1'b0),
+        .init_done(), .init_busy(), .init_error(), .init_timeout(), .init_early_read(), .init_time_ms(),
         .init_done_mask(1'b0), .field_if
     );
     xilinx_pci_cfg_ext_intf_agent cfg_agent;

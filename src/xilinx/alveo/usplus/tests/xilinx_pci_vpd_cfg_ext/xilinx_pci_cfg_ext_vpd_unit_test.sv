@@ -95,6 +95,8 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
 `else
         .vpd_if,
         .init_timeout(),
+        .init_busy(),
+        .rebuild(1'b0),
         .field_if,
 `endif
         .srst(cms_srst),

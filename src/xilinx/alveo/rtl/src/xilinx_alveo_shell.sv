@@ -68,6 +68,7 @@ module xilinx_alveo_shell
     logic [4:0] startup_count = '0;
     logic vpd_srst = 1'b1;
     logic vpd_ready;
+    logic card_info_consumer_srst;
     axi4l_intf axil_vpd ();
     xilinx_alveo_cardinfo_intf card_info_if__100mhz (.clk(sys_clk_100mhz));
 
@@ -78,7 +79,7 @@ module xilinx_alveo_shell
 
     if (CARD_INFO_EN) begin : g__card_info
         xilinx_alveo_cardinfo_intf_cdc i_xilinx_alveo_cardinfo_intf_cdc (
-            .consumer_srst              ( vpd_srst ),
+            .consumer_srst ( card_info_consumer_srst ),
             .card_info_if_from_provider ( card_info_if ),
             .card_info_if_to_consumer   ( card_info_if__100mhz )
         );
@@ -113,6 +114,7 @@ module xilinx_alveo_shell
         .srst         ( vpd_srst ),
         .ready        ( vpd_ready ),
         .axil_if      ( axil_vpd ),
+        .card_info_consumer_srst,
         .card_info_if ( card_info_if__100mhz )
     );
 

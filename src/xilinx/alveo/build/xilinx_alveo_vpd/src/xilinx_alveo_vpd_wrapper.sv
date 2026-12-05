@@ -109,6 +109,7 @@ module xilinx_alveo_vpd_wrapper (
         .srst,
         .ready,
         .axil_if ( axil_vpd ),
+        .card_info_consumer_srst(),
         .card_info_if
     );
 
