@@ -6,6 +6,9 @@ platforms.
 
 ## VPD
 
+See the architecture diagrams for [UltraScale+](usplus/docs/vpd.md)
+and [Versal](versal/docs/vpd.md).
+
 `xilinx.alveo.vpd.rtl` contains the VPD service and its image builder.
 `xilinx_alveo_vpd` integrates the image builder, PCIe configuration bridge,
 software register block, AXI-Lite clock crossing and registered readiness
