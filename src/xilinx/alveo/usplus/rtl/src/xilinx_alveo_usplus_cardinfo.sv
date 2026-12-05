@@ -7,14 +7,15 @@ module xilinx_alveo_usplus_cardinfo #(
     input logic cms_srst,
     axi4l_intf.peripheral axil_from_controller,
     axi4l_intf.controller axil_to_cms,
-    xilinx_alveo_cardinfo_intf.provider card_info_if,
-    output logic [7:0] cms_card_info_len,
-    output logic error_fetch_timeout,
-    output logic error_boot_timeout,
-    output logic error_bad_axil_transaction,
-    output logic error_card_info_length
+    axi4l_intf.peripheral axil_cardinfo,
+    xilinx_alveo_cardinfo_intf.provider card_info_if
 );
     wire cms_clk = card_info_if.clk;
+    logic [7:0] cms_card_info_len;
+    logic error_fetch_timeout;
+    logic error_boot_timeout;
+    logic error_bad_axil_transaction;
+    logic error_card_info_length;
     logic cms_card_info_vld;
     logic cms_card_info_rd;
     logic [7:0] cms_card_info_rd_addr;
@@ -33,6 +34,33 @@ module xilinx_alveo_usplus_cardinfo #(
         .card_info_rd_vld  ( cms_card_info_rd_vld ),
         .error_fetch_timeout, .error_boot_timeout,
         .error_bad_axil_transaction, .error_card_info_length
+    );
+
+    // Host diagnostics sample the management-domain status as one word.
+    cardinfo_reg_intf reg_if ();
+    cardinfo_reg_blk i_reg_blk (
+        .axil_if    ( axil_cardinfo ),
+        .reg_blk_if ( reg_if )
+    );
+
+    cardinfo_reg_pkg::reg_status_t status;
+    assign status = '{
+        valid: card_info_if.published,
+        length: cms_card_info_len,
+        error_card_info_length: error_card_info_length,
+        error_bad_axil_transaction: error_bad_axil_transaction,
+        error_boot_timeout: error_boot_timeout,
+        error_fetch_timeout: error_fetch_timeout
+    };
+
+    assign reg_if.status_nxt_v = 1'b1;
+    sync_bus_sampled #(.DATA_WID($bits(status)), .RST_VALUE('0)) i_sync_bus_sampled__status (
+        .clk_in   ( cms_clk ),
+        .rst_in   ( cms_srst ),
+        .data_in  ( status ),
+        .clk_out  ( axil_cardinfo.aclk ),
+        .rst_out  ( !axil_cardinfo.aresetn ),
+        .data_out ( reg_if.status_nxt )
     );
 
     logic [8:0] cache_len;

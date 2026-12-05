@@ -13,6 +13,7 @@ SUBCOMPONENTS = \
     pci.vpd.verif@common \
     xilinx.pci.rtl \
     xilinx.alveo.usplus.pkg \
+    xilinx.alveo.usplus.regio.rtl \
     xilinx.pci.verif \
     xilinx.alveo.usplus.cms.verif
 ELAB_OPTS = --debug typical

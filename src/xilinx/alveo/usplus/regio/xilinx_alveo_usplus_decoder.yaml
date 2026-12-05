@@ -3,6 +3,8 @@ name: xilinx_alveo_usplus
 blocks:
   syscfg: &syscfg
     !include ../src/xilinx/alveo/usplus/regio/syscfg.yaml
+  cardinfo: &cardinfo
+    !include ../src/xilinx/alveo/usplus/regio/cardinfo.yaml
   qspi: &qspi
     !include ../src/xilinx/qspi/regio/qspi.yaml
   cms: &cms
@@ -20,6 +22,10 @@ interfaces:
   - block: *syscfg
     address: 0x000000
     name: syscfg
+
+  - block: *cardinfo
+    address: 0x000100
+    name: cardinfo
 
   - decoder: *qdma_decoder
     address: 0x004000

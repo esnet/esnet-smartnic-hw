@@ -71,10 +71,11 @@ and downstream CMS interface, then releases CMS for host access. VPD does
 not cancel acquisition.
 
 [Common VPD registers](../README.md#registers) are at BAR2 + `0x1000`.
-US+ system configuration exposes `card_info_status` at BAR2 + `0x20002c`:
-provider valid, raw eight-bit CMS cache length, and card-length, AXI,
-boot-timeout and acquisition-timeout errors. This status crosses into the
-register domain as a coherent sampled bus.
+The UltraScale+ card-info block exposes its read-only `status` word at
+BAR2 + `0x200100`. It reports provider valid, the raw eight-bit CMS cache
+length, and card-length, AXI, boot-timeout and acquisition-timeout errors.
+The provider transfers the word coherently into the host register clock
+domain.
 
 Shell synthesis generates `shell_build_info.svh` from the build ID,
 application name and Git identity. Identical build identity preserves the

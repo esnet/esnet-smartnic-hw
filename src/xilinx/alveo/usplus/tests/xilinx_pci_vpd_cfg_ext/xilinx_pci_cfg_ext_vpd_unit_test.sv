@@ -47,6 +47,8 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
     logic             card_info_rd_vld;
 `else
     xilinx_alveo_cardinfo_intf field_if (.clk(cms_clk));
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
 `endif
 
     logic             vpd_req;
@@ -70,8 +72,6 @@ module xilinx_pci_cfg_ext_vpd_unit_test;
         .FLASH_REG_OFFSET(FLASH_REG_OFFSET), .CMS_REG_OFFSET(CMS_REG_OFFSET)
     ) DUT0 (
         .card_info_if ( field_if ),
-        .cms_card_info_len(),
-        .error_fetch_timeout(),
         .*
     );
 `endif

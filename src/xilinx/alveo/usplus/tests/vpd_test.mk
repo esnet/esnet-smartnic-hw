@@ -12,7 +12,7 @@ override DEFINES += ONS_VPD
 EXT_LIBS += xpm
 else
 SRC_FILES += ../../rtl/src/xilinx_alveo_usplus_cardinfo.sv
-SUBCOMPONENTS += xilinx.alveo.vpd.rtl
+SUBCOMPONENTS += xilinx.alveo.vpd.rtl xilinx.alveo.usplus.regio.rtl
 endif
 
 SUBCOMPONENTS += \

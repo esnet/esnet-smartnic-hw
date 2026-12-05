@@ -57,17 +57,12 @@ module xilinx_alveo_usplus
     logic mgmt_clk_50mhz;
     logic mgmt_srst;
     logic [4:0] mgmt_startup_count = '0;
-    logic [31:0] card_info_status;
-    logic error_fetch_timeout;
-    logic error_boot_timeout;
-    logic error_bad_axil_transaction;
-    logic error_card_info_length;
-    logic [7:0] cms_card_info_len;
 
     // =========================================================================
     // Interfaces
     // =========================================================================
     axi4l_intf #() axil_syscfg ();
+    axi4l_intf #() axil_cardinfo ();
     axi4l_intf #() axil_cmac [NUM_CMAC] ();
     axi4l_intf #() axil_sysmon ();
     axi4l_intf #() axil_qspi ();
@@ -136,6 +131,7 @@ module xilinx_alveo_usplus
     xilinx_alveo_usplus_decoder i_xilinx_alveo_usplus_decoder (
         .axil_if        ( axil_hw ),
         .syscfg_axil_if ( axil_syscfg ),
+        .cardinfo_axil_if ( axil_cardinfo ),
         .qdma_axil_if   ( axil_qdma_st ),
         .cmac0_axil_if  ( axil_cmac[0] ),
         .cmac1_axil_if  ( axil_cmac[1] ),
@@ -386,29 +382,8 @@ module xilinx_alveo_usplus
         .cms_srst             ( mgmt_srst ),
         .axil_from_controller ( axil_cms__50mhz ),
         .axil_to_cms          ( alveo_hw_if.axil_cms ),
-        .card_info_if,
-        .cms_card_info_len,
-        .error_fetch_timeout,
-        .error_boot_timeout,
-        .error_bad_axil_transaction,
-        .error_card_info_length
-    );
-
-    assign card_info_status = {
-        19'b0,
-        error_fetch_timeout,
-        error_boot_timeout,
-        error_bad_axil_transaction,
-        error_card_info_length,
-        cms_card_info_len,
-        card_info_if.published
-    };
-
-    assign reg_if.card_info_status_nxt_v = 1'b1;
-    sync_bus_sampled #(.DATA_WID(32), .RST_VALUE(0)) i_sync_bus_sampled__card_info_status (
-        .clk_in(mgmt_clk_50mhz), .rst_in(mgmt_srst), .data_in(card_info_status),
-        .clk_out(axil_syscfg.aclk), .rst_out(!axil_syscfg.aresetn),
-        .data_out(reg_if.card_info_status_nxt)
+        .axil_cardinfo,
+        .card_info_if
     );
 
 endmodule : xilinx_alveo_usplus
