@@ -27,7 +27,6 @@ module xilinx_alveo_vpd
     // Signals and interfaces
     // =========================================================================
     pci_vpd_intf vpd_if (.clk(clk));
-    xilinx_alveo_cardinfo_field_intf field_if (.clk(clk));
     axi4l_intf axil_regs ();
     xilinx_alveo_vpd_reg_intf reg_if ();
     logic init_done;
@@ -61,17 +60,12 @@ module xilinx_alveo_vpd
     assign reg_if.status_nxt = {14'b0, init_timeout, init_time_ms,
                                init_early_read, init_error, init_done};
     assign reg_if.card_info_nxt_v = 1'b1;
-    assign reg_if.card_info_nxt = {21'b0, card_info_if.len,
-                                  card_info_if.error, card_info_if.vld};
+    assign reg_if.card_info_nxt = {21'b0, card_info_if.snapshot_len,
+                                  card_info_if.provider_error, card_info_if.published};
 
     // =========================================================================
     // VPD image construction
     // =========================================================================
-    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
-        .cache_if ( card_info_if ),
-        .field_if
-    );
-
     xilinx_alveo_vpd_image #(
         .CLK_FREQ_HZ          ( CLK_FREQ_HZ ),
         .CARD_INFO_EN         ( CARD_INFO_EN ),
@@ -90,7 +84,7 @@ module xilinx_alveo_vpd
         .init_early_read      ( init_early_read ),
         .init_time_ms         ( init_time_ms ),
         .init_done_mask       ( reg_if.control.init_done_mask ),
-        .field_if
+        .field_if ( card_info_if )
     );
 
     // =========================================================================

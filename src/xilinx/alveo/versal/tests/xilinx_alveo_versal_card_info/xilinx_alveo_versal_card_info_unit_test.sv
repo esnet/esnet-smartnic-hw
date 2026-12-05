@@ -2,6 +2,7 @@
 `define SVUNIT_TIMEOUT 1ms
 module xilinx_alveo_versal_card_info_unit_test;
     import svunit_pkg::svunit_testcase;
+    import xilinx_alveo_cardinfo_pkg::*;
     import xilinx_alveo_versal_card_info_reg_pkg::*;
 
     string name = "xilinx_alveo_versal_card_info_ut";
@@ -17,7 +18,7 @@ module xilinx_alveo_versal_card_info_unit_test;
     assign axil_if.aclk = clk;
     assign axil_if.aresetn = aresetn;
 
-    xilinx_alveo_versal_card_info DUT (.*);
+    xilinx_alveo_versal_cardinfo DUT (.*);
 
     function void build();
         svunit_ut = new(name);
@@ -30,8 +31,8 @@ module xilinx_alveo_versal_card_info_unit_test;
         svunit_ut.setup();
         srst = 1;
         aresetn = 0;
-        card_info_if.rd = 0;
-        card_info_if.rd_addr = 0;
+        card_info_if.req = 0;
+        card_info_if.req_field = FIELD_COUNT;
         reg_agent.idle();
         repeat (4) @(negedge clk);
         srst = 0;
@@ -65,16 +66,22 @@ module xilinx_alveo_versal_card_info_unit_test;
         end
     endtask
 
-    task check_byte(input int addr, input byte expected);
+    task check_field(input field_t field, input string expected,
+                     input field_status_t status = FIELD_FOUND);
         @(negedge clk);
-        card_info_if.rd_addr = 9'(addr);
-        card_info_if.rd = 1;
+        card_info_if.req_field = field;
+        card_info_if.req = 1;
         @(negedge clk);
-        `FAIL_UNLESS(card_info_if.rd_vld);
-        `FAIL_UNLESS_EQUAL(card_info_if.rd_data, expected);
-        card_info_if.rd = 0;
-        @(negedge clk);
-        `FAIL_IF(card_info_if.rd_vld);
+        card_info_if.req = 0;
+        do @(posedge clk); while (!card_info_if.rsp_valid);
+        `FAIL_UNLESS_EQUAL(card_info_if.rsp_status, status);
+        `FAIL_UNLESS_EQUAL(card_info_if.rsp_len, status == FIELD_FOUND ? expected.len() + 1 : 0);
+        if (status == FIELD_FOUND) begin
+            for (int i = 0; i <= expected.len(); i++) begin
+                do @(posedge clk); while (!card_info_if.data_valid);
+                `FAIL_UNLESS_EQUAL(card_info_if.data, i < expected.len() ? expected.getc(i) : 0);
+            end
+        end
     endtask
 
     task wait_complete();
@@ -101,10 +108,9 @@ module xilinx_alveo_versal_card_info_unit_test;
             check_reg(OFFSET_STATUS, 0);
             check_reg(OFFSET_LENGTH, 0);
             check_reg(OFFSET_PAYLOAD[0], 0);
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_IF(card_info_if.error);
-            `FAIL_UNLESS_EQUAL(card_info_if.len, 0);
-            check_byte(0, 8'hff);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_IF(card_info_if.provider_error);
+            `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 0);
             write_reg(OFFSET_IDENTIFIER, 0, 1);
             write_reg('h300, 0, 1);
             write_reg('h1000 + OFFSET_LENGTH, 1, 1);
@@ -119,23 +125,16 @@ module xilinx_alveo_versal_card_info_unit_test;
             string serial = "V80-0123456789";
             append_record(8'h27, product, addr);
             append_record(8'h21, serial, addr);
-            `FAIL_IF(card_info_if.vld);
+            `FAIL_IF(card_info_if.published);
             write_reg(OFFSET_LENGTH, addr);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
             check_reg(OFFSET_STATUS, 1);
-            `FAIL_UNLESS(card_info_if.vld);
-            `FAIL_UNLESS_EQUAL(card_info_if.len, addr);
-            addr = 0;
-            check_byte(addr++, 8'h27);
-            check_byte(addr++, byte'(product.len() + 1));
-            for (int i = 0; i < product.len(); i++) check_byte(addr++, product.getc(i));
-            check_byte(addr++, 0);
-            check_byte(addr++, 8'h21);
-            check_byte(addr++, byte'(serial.len() + 1));
-            for (int i = 0; i < serial.len(); i++) check_byte(addr++, serial.getc(i));
-            check_byte(addr++, 0);
-            check_byte(addr, 8'hff);
+            `FAIL_UNLESS(card_info_if.published);
+            `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, addr);
+            check_field(FIELD_CARD_NAME, product);
+            check_field(FIELD_CARD_SN, serial);
+            check_field(FIELD_SC_VERSION, "", FIELD_ABSENT);
         `SVTEST_END
 
         `SVTEST(byte_strobes_and_partial_length)
@@ -153,7 +152,7 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
             check_reg(OFFSET_STATUS, 1);
-            for (int i = 0; i < 4; i++) check_byte(i, byte'('haa + i*'h11));
+            check_reg(OFFSET_PAYLOAD[0], 32'hddccbbaa);
         `SVTEST_END
 
         `SVTEST(reject_uninitialized_byte_and_retry)
@@ -163,15 +162,13 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
             check_reg(OFFSET_STATUS, 4);
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_IF(card_info_if.error);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_IF(card_info_if.provider_error);
             reg_agent.write_byte(OFFSET_PAYLOAD[0] + 1, 8'hbb);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
             check_reg(OFFSET_STATUS, 1);
-            check_byte(0, 8'haa);
-            check_byte(1, 8'hbb);
-            check_byte(2, 8'hcc);
+            check_reg(OFFSET_PAYLOAD[0], 32'h00ccbbaa);
         `SVTEST_END
 
         `SVTEST(invalid_lengths_and_commands)
@@ -183,8 +180,8 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_COMMAND, 1, 1);
             write_reg(OFFSET_COMMAND, 3, 1);
             write_reg(OFFSET_COMMAND, 0);
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_IF(card_info_if.error);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_IF(card_info_if.provider_error);
         `SVTEST_END
 
         `SVTEST(maximum_length_and_busy_write_protection)
@@ -192,17 +189,16 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_LENGTH, 511);
             write_reg(OFFSET_COMMAND, 1);
             `FAIL_UNLESS(DUT.busy);
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_UNLESS_EQUAL(card_info_if.len, 0);
-            check_byte(0, 8'hff);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 0);
             write_reg(OFFSET_PAYLOAD[0], '1, 1);
             write_reg(OFFSET_LENGTH, 1, 1);
             write_reg(OFFSET_COMMAND, 2, 1);
             wait_complete();
-            `FAIL_UNLESS(card_info_if.vld);
-            `FAIL_UNLESS_EQUAL(card_info_if.len, 511);
-            for (int i = 0; i < 511; i++) check_byte(i, byte'(i));
-            check_byte(511, 8'hff);
+            `FAIL_UNLESS(card_info_if.published);
+            `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 511);
+            for (int i = 0; i < 128; i++)
+                check_reg(OFFSET_PAYLOAD[0] + i*4, {byte'(4*i+3), byte'(4*i+2), byte'(4*i+1), byte'(4*i)});
         `SVTEST_END
 
         `SVTEST(publication_is_immutable_across_bus_reset)
@@ -219,12 +215,10 @@ module xilinx_alveo_versal_card_info_unit_test;
             repeat (8) @(negedge clk);
             aresetn = 1;
             repeat (8) @(negedge clk);
-            `FAIL_UNLESS(card_info_if.vld);
-            `FAIL_IF(card_info_if.error);
+            `FAIL_UNLESS(card_info_if.published);
+            `FAIL_IF(card_info_if.provider_error);
             check_reg(OFFSET_LENGTH, 4);
             check_reg(OFFSET_PAYLOAD[0], 32'h12345678);
-            check_byte(0, 8'h78);
-            check_byte(3, 8'h12);
         `SVTEST_END
 
         `SVTEST(bus_reset_preserves_staging_and_validation)
@@ -240,7 +234,7 @@ module xilinx_alveo_versal_card_info_unit_test;
             // Upper command bytes do not start or fail publication.
             reg_agent.write_byte(OFFSET_COMMAND + 1, 2);
             `FAIL_IF(DUT.busy);
-            `FAIL_IF(card_info_if.error);
+            `FAIL_IF(card_info_if.provider_error);
             write_reg(OFFSET_COMMAND, 1);
             @(negedge clk);
             aresetn = 0;
@@ -249,7 +243,7 @@ module xilinx_alveo_versal_card_info_unit_test;
             aresetn = 1;
             wait_complete();
             check_reg(OFFSET_STATUS, 1);
-            check_byte(510, 8'h34);
+            check_reg(OFFSET_PAYLOAD[0] + 508, 32'h12345678);
         `SVTEST_END
 
         `SVTEST(initialization_reset_clears_publication_and_coverage)
@@ -257,13 +251,13 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_LENGTH, 4);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
-            `FAIL_UNLESS(card_info_if.vld);
+            `FAIL_UNLESS(card_info_if.published);
             @(negedge clk);
             srst = 1;
             repeat (4) @(negedge clk);
             srst = 0;
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_UNLESS_EQUAL(card_info_if.len, 0);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_UNLESS_EQUAL(card_info_if.snapshot_len, 0);
             check_reg(OFFSET_PAYLOAD[0], 0);
             reg_agent.write_byte(OFFSET_PAYLOAD[0], 8'haa);
             write_reg(OFFSET_LENGTH, 4);
@@ -273,7 +267,7 @@ module xilinx_alveo_versal_card_info_unit_test;
             write_reg(OFFSET_PAYLOAD[0], 32'h12345678);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();
-            check_byte(0, 8'h78);
+            check_reg(OFFSET_PAYLOAD[0], 32'h12345678);
         `SVTEST_END
 
         `SVTEST(initialization_reset_aborts_validation)
@@ -287,14 +281,14 @@ module xilinx_alveo_versal_card_info_unit_test;
             srst = 0;
             repeat (520) @(negedge clk);
             check_reg(OFFSET_STATUS, 0);
-            `FAIL_IF(card_info_if.vld);
-            `FAIL_IF(card_info_if.rd_vld);
+            `FAIL_IF(card_info_if.published);
+            `FAIL_IF(card_info_if.rsp_valid || card_info_if.data_valid);
         `SVTEST_END
 
         `SVTEST(terminal_failure_and_provider_reset)
             write_reg(OFFSET_COMMAND, 2);
             check_reg(OFFSET_STATUS, 8);
-            `FAIL_UNLESS(card_info_if.error);
+            `FAIL_UNLESS(card_info_if.provider_error);
             write_reg(OFFSET_PAYLOAD[0], 0, 1);
             write_reg(OFFSET_LENGTH, 4, 1);
             write_reg(OFFSET_COMMAND, 1, 1);
@@ -303,8 +297,8 @@ module xilinx_alveo_versal_card_info_unit_test;
             repeat (4) @(negedge clk);
             srst = 0;
             check_reg(OFFSET_STATUS, 0);
-            `FAIL_IF(card_info_if.error);
-            `FAIL_IF(card_info_if.vld);
+            `FAIL_IF(card_info_if.provider_error);
+            `FAIL_IF(card_info_if.published);
             write_reg(OFFSET_LENGTH, 1);
             write_reg(OFFSET_COMMAND, 1);
             wait_complete();

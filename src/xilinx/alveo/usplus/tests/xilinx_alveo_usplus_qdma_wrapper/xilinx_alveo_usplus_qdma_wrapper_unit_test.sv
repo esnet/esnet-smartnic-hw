@@ -22,8 +22,8 @@ module xilinx_alveo_usplus_qdma_wrapper_unit_test;
 
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(dma_aclk));
     pci_vpd_intf vpd_if (.clk(dma_aclk));
-    xilinx_alveo_cardinfo_intf card_info_if (.clk(dma_aclk));
-    xilinx_alveo_cardinfo_field_intf field_if (.clk(dma_aclk));
+    xilinx_alveo_cardinfo_cache_intf card_info_if (.clk(dma_aclk));
+    xilinx_alveo_cardinfo_intf field_if (.clk(dma_aclk));
     xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if(card_info_if), .field_if);
     assign card_info_if.srst = !dma_aresetn;
     assign card_info_if.vld = 1'b0;

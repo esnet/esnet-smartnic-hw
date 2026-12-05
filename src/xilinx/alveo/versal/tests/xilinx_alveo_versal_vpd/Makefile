@@ -1,4 +1,4 @@
-SRC_FILES = ../../rtl/src/xilinx_alveo_versal_card_info.sv
+SRC_FILES = ../../rtl/src/xilinx_alveo_versal_cardinfo.sv
 SUBCOMPONENTS = \
     xilinx.alveo.vpd.rtl \
     xilinx.alveo.cardinfo.rtl \

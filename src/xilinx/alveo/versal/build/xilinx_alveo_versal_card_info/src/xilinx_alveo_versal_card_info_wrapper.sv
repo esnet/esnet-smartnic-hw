@@ -19,13 +19,16 @@ module xilinx_alveo_versal_card_info_wrapper (
     output logic [31:0] rdata,
     output logic [1:0]  rresp,
     input  logic        rready,
-    input  logic        card_rd,
-    input  logic [8:0]  card_rd_addr,
+    input  logic        card_req,
+    input  logic [2:0]  card_req_field,
     output logic        card_valid,
     output logic        card_error,
     output logic [8:0]  card_length,
-    output logic        card_rd_vld,
-    output logic [7:0]  card_rd_data
+    output logic        card_rsp_valid,
+    output logic [1:0]  card_rsp_status,
+    output logic [7:0]  card_rsp_len,
+    output logic        card_data_valid,
+    output logic [7:0]  card_data
 );
     axi4l_intf axil_if ();
     xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
@@ -52,13 +55,16 @@ module xilinx_alveo_versal_card_info_wrapper (
     assign rresp = axil_if.rresp;
     assign axil_if.rready = rready;
 
-    assign card_info_if.rd = card_rd;
-    assign card_info_if.rd_addr = card_rd_addr;
-    assign card_valid = card_info_if.vld;
-    assign card_error = card_info_if.error;
-    assign card_length = card_info_if.len;
-    assign card_rd_vld = card_info_if.rd_vld;
-    assign card_rd_data = card_info_if.rd_data;
+    assign card_info_if.req = card_req;
+    assign card_info_if.req_field = xilinx_alveo_cardinfo_pkg::field_t'(card_req_field);
+    assign card_valid = card_info_if.published;
+    assign card_error = card_info_if.provider_error;
+    assign card_length = card_info_if.snapshot_len;
+    assign card_rsp_valid = card_info_if.rsp_valid;
+    assign card_rsp_status = card_info_if.rsp_status;
+    assign card_rsp_len = card_info_if.rsp_len;
+    assign card_data_valid = card_info_if.data_valid;
+    assign card_data = card_info_if.data;
 
-    xilinx_alveo_versal_card_info DUT (.*);
+    xilinx_alveo_versal_cardinfo DUT (.*);
 endmodule : xilinx_alveo_versal_card_info_wrapper

@@ -33,32 +33,31 @@ and the QDMA user reset separately. DMA datapaths retain their DMA-domain reset.
 from `xilinx_alveo_pkg` and the function count/provider enablement from their
 architecture packages. Both architectures enable two physical functions.
 
-The architecture supplies `xilinx_alveo_cardinfo_intf` in its provider clock domain.
-`xilinx_alveo_cardinfo_intf_cdc` transfers coherent cache status and byte reads into
-the 100 MHz VPD domain. US+ supplies cached CMS identity and static card
-attributes at 50 MHz. Versal supplies an RPU-published card-info cache at
-100 MHz. Providers own acquisition timeouts, cleanup and resource release;
-the VPD watchdog selects static fallback independently if a provider does
-not respond. The byte-cache transport does not provide consumer cancellation.
+The architecture supplies `xilinx_alveo_cardinfo_intf` in its provider clock
+domain. UltraScale+ acquires CMS identity at 50 MHz and adds the flash and
+CMS offsets. Versal serves the cache published by the RPU at 100 MHz.
+`xilinx_alveo_cardinfo_intf_cdc` transfers field requests, replies and
+coherent publication status into the VPD clock domain. It buffers one
+complete reply so providers can send consecutive valid bytes at their
+own clock rate. Providers own acquisition timeouts and resource cleanup.
+The VPD watchdog bounds the complete image build.
 
 ## Card-info field interface
 
-The VPD service places `xilinx_alveo_cardinfo_lookup` on the VPD side of
-the byte-cache clock crossing. The UltraScale+ and Versal providers
-publish their existing TLV snapshots. The lookup indexes the first
-occurrence of each recognized field and skips unknown keys. It checks
-every record boundary before replying, so a truncated header or value
-anywhere in the snapshot produces an error.
+Each provider indexes its private TLV snapshot with
+`xilinx_alveo_cardinfo_lookup`. The lookup indexes the first occurrence
+of each recognized field, skips unknown keys, and checks every record
+boundary before replying. A truncated header or value anywhere in the
+snapshot produces an error.
 
-The lookup and image builder use `xilinx_alveo_cardinfo_field_intf` in the
-same clock domain. The provider holds a published snapshot or an
-acquisition error until reset. After `published` asserts, the image
-builder pulses `req` with a field code and waits for `rsp_valid`. A
-`FIELD_FOUND` reply provides the length and then sends exactly that many
-bytes, in order, on cycles with `data_valid`. The consumer accepts every
-valid byte and issues its next request after the reply completes. A
-zero-length found field, `FIELD_ABSENT` and `FIELD_ERROR` finish with
-the response header and carry no value bytes.
+The provider holds a published snapshot or an acquisition error until
+reset. After `published` asserts, the image builder pulses `req` with a
+field code and waits for `rsp_valid`. A `FIELD_FOUND` reply provides the
+length and then sends exactly that many bytes, in order, on cycles with
+`data_valid`. The consumer accepts every valid byte and issues its next
+request after the reply completes. A zero-length found field,
+`FIELD_ABSENT` and `FIELD_ERROR` finish with the response header and carry no
+value bytes.
 
 Provider reset clears the index and aborts any pending lookup or value
 reply. VPD waits for publication if its build has yet to start. A reset
@@ -154,7 +153,7 @@ make -C src/xilinx/alveo/vpd/tests/xilinx_alveo_vpd_init
 make -C src/xilinx/alveo/vpd/tests/xilinx_alveo_vpd_static
 ```
 
-The Alveo card-info transport has a standalone CDC test and OOC build.
+The card-info field crossing has a standalone CDC test and OOC build.
 
 ```sh
 make -C src/xilinx/alveo/tests/xilinx_alveo_cardinfo_intf_cdc

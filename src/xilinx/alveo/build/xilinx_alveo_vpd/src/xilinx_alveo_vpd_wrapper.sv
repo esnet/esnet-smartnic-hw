@@ -70,11 +70,14 @@ module xilinx_alveo_vpd_wrapper (
     assign reg_rresp = axil_vpd.rresp;
     assign axil_vpd.rready = reg_rready;
     assign card_info_if.srst = srst;
-    assign card_info_if.vld = 1'b0;
-    assign card_info_if.error = 1'b0;
-    assign card_info_if.len = '0;
-    assign card_info_if.rd_data = '0;
-    assign card_info_if.rd_vld = 1'b0;
+    assign card_info_if.published = 1'b0;
+    assign card_info_if.provider_error = 1'b0;
+    assign card_info_if.snapshot_len = '0;
+    assign card_info_if.rsp_valid = 1'b0;
+    assign card_info_if.rsp_status = xilinx_alveo_cardinfo_pkg::FIELD_ABSENT;
+    assign card_info_if.rsp_len = '0;
+    assign card_info_if.data = '0;
+    assign card_info_if.data_valid = 1'b0;
 
     logic cfg_srst;
 

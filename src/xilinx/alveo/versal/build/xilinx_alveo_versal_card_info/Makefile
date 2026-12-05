@@ -4,7 +4,7 @@ COMPONENT_ROOT := ../../../..
 include $(COMPONENT_ROOT)/config.mk
 
 TOP = xilinx_alveo_versal_card_info_wrapper
-SRC_FILES = ../../rtl/src/xilinx_alveo_versal_card_info.sv
+SRC_FILES = ../../rtl/src/xilinx_alveo_versal_cardinfo.sv
 SUBCOMPONENTS = axi4l.rtl@common xilinx.alveo.cardinfo.rtl xilinx.alveo.versal.regio.rtl
 
 # Hold closure is checked after placement/routing in the integrated design.

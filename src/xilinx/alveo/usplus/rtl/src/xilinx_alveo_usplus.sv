@@ -62,12 +62,7 @@ module xilinx_alveo_usplus
     logic error_boot_timeout;
     logic error_bad_axil_transaction;
     logic error_card_info_length;
-    logic cms_card_info_vld;
     logic [7:0] cms_card_info_len;
-    logic cms_card_info_rd;
-    logic [7:0] cms_card_info_rd_addr;
-    logic [7:0] cms_card_info_rd_data;
-    logic cms_card_info_rd_vld;
 
     // =========================================================================
     // Interfaces
@@ -387,47 +382,18 @@ module xilinx_alveo_usplus
     );
 
     assign card_info_clk = mgmt_clk_50mhz;
-    assign card_info_if.srst = mgmt_srst;
-
-    xilinx_alveo_usplus_cms_cardinfo i_xilinx_alveo_usplus_cms_cardinfo (
-        .cms_clk              ( mgmt_clk_50mhz ),
+    xilinx_alveo_usplus_cardinfo i_xilinx_alveo_usplus_cardinfo (
         .cms_srst             ( mgmt_srst ),
         .axil_from_controller ( axil_cms__50mhz ),
         .axil_to_cms          ( alveo_hw_if.axil_cms ),
-        .card_info_vld         ( cms_card_info_vld ),
-        .card_info_len         ( cms_card_info_len ),
-        .card_info_rd          ( cms_card_info_rd ),
-        .card_info_rd_addr     ( cms_card_info_rd_addr ),
-        .card_info_rd_data     ( cms_card_info_rd_data ),
-        .card_info_rd_vld      ( cms_card_info_rd_vld ),
+        .card_info_if,
+        .cms_card_info_len,
         .error_fetch_timeout,
         .error_boot_timeout,
         .error_bad_axil_transaction,
         .error_card_info_length
     );
 
-    xilinx_alveo_usplus_vpd_cardinfo #(
-        .FLASH_REG_OFFSET ( 32'h00220000 ),
-        .CMS_REG_OFFSET   ( 32'h00240000 )
-    ) i_xilinx_alveo_usplus_vpd_cardinfo (
-        .clk            ( mgmt_clk_50mhz ),
-        .srst           ( mgmt_srst ),
-        .source_vld     ( cms_card_info_vld ),
-        .source_len     ( cms_card_info_len ),
-        .source_rd      ( cms_card_info_rd ),
-        .source_rd_addr ( cms_card_info_rd_addr ),
-        .source_rd_data ( cms_card_info_rd_data ),
-        .source_rd_vld  ( cms_card_info_rd_vld ),
-        .card_info_vld      ( card_info_if.vld ),
-        .card_info_len      ( card_info_if.len ),
-        .card_info_rd       ( card_info_if.rd ),
-        .card_info_rd_addr  ( card_info_if.rd_addr ),
-        .card_info_rd_data  ( card_info_if.rd_data ),
-        .card_info_rd_vld ( card_info_if.rd_vld )
-    );
-
-    assign card_info_if.error = error_fetch_timeout || error_boot_timeout
-                              || error_bad_axil_transaction || error_card_info_length;
     assign card_info_status = {
         19'b0,
         error_fetch_timeout,
@@ -435,7 +401,7 @@ module xilinx_alveo_usplus
         error_bad_axil_transaction,
         error_card_info_length,
         cms_card_info_len,
-        card_info_if.vld
+        card_info_if.published
     };
 
     assign reg_if.card_info_status_nxt_v = 1'b1;

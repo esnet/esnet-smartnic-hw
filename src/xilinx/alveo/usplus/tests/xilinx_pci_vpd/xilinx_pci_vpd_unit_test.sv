@@ -46,9 +46,7 @@ module xilinx_pci_vpd_unit_test;
     logic [7:0]       card_info_rd_data;
     logic             card_info_rd_vld;
 `else
-    xilinx_alveo_cardinfo_intf card_info_if (.clk(cms_clk));
-    xilinx_alveo_cardinfo_field_intf field_if (.clk(cms_clk));
-    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if(card_info_if), .field_if);
+    xilinx_alveo_cardinfo_intf field_if (.clk(cms_clk));
 `endif
 
     logic             vpd_req;
@@ -61,50 +59,18 @@ module xilinx_pci_vpd_unit_test;
     logic             error_boot_timeout;
     logic             error_bad_axil_transaction;
     logic             error_card_info_length;
-    logic             injected_card_info_error;
 
     pci_vpd_intf vpd_if (.clk(cms_clk));
 
 `ifdef ONS_VPD
     xilinx_alveo_usplus_cms_cardinfo DUT0(.error_fetch_timeout(), .*);
 `else
-    assign card_info_if.srst = cms_srst;
-    assign card_info_if.error = error_boot_timeout || error_bad_axil_transaction || error_card_info_length || injected_card_info_error;
-
-    logic cms_card_info_vld;
-    logic [7:0] cms_card_info_len;
-    logic cms_card_info_rd;
-    logic [7:0] cms_card_info_rd_addr;
-    logic [7:0] cms_card_info_rd_data;
-    logic cms_card_info_rd_vld;
-    xilinx_alveo_usplus_cms_cardinfo DUT0 (
+    xilinx_alveo_usplus_cardinfo #(
+        .FLASH_REG_OFFSET(FLASH_REG_OFFSET), .CMS_REG_OFFSET(CMS_REG_OFFSET)
+    ) DUT0 (
+        .card_info_if ( field_if ),
+        .cms_card_info_len(),
         .error_fetch_timeout(),
-        .card_info_vld(cms_card_info_vld),
-        .card_info_len(cms_card_info_len),
-        .card_info_rd(cms_card_info_rd),
-        .card_info_rd_addr(cms_card_info_rd_addr),
-        .card_info_rd_data(cms_card_info_rd_data),
-        .card_info_rd_vld(cms_card_info_rd_vld),
-        .*
-    );
-    xilinx_alveo_usplus_vpd_cardinfo #(
-        .FLASH_REG_OFFSET(FLASH_REG_OFFSET),
-        .CMS_REG_OFFSET(CMS_REG_OFFSET)
-    ) i_card_info (
-        .clk(cms_clk),
-        .srst(cms_srst),
-        .source_vld(cms_card_info_vld),
-        .source_len(cms_card_info_len),
-        .source_rd(cms_card_info_rd),
-        .source_rd_addr(cms_card_info_rd_addr),
-        .source_rd_data(cms_card_info_rd_data),
-        .source_rd_vld(cms_card_info_rd_vld),
-        .card_info_vld(card_info_if.vld),
-        .card_info_len(card_info_if.len),
-        .card_info_rd(card_info_if.rd),
-        .card_info_rd_addr(card_info_if.rd_addr),
-        .card_info_rd_data(card_info_if.rd_data),
-        .card_info_rd_vld(card_info_if.rd_vld),
         .*
     );
 `endif
@@ -206,7 +172,6 @@ module xilinx_pci_vpd_unit_test;
     task setup();
         svunit_ut.setup();
         /* Place Setup Code Here */
-        injected_card_info_error = 1'b0;
         init_done_mask = 1'b0;
         vpd_agent.idle();
         reset();
@@ -354,8 +319,9 @@ module xilinx_pci_vpd_unit_test;
         `SVTEST(completed_image_ignores_late_provider_error)
             wait(init_done || init_error);
             `FAIL_UNLESS(init_done);
-            injected_card_info_error = 1;
+            force field_if.provider_error = 1'b1;
             vpd_agent.read();
+            release field_if.provider_error;
             `FAIL_UNLESS(vpd_agent.is_valid());
             `FAIL_UNLESS(init_done);
             `FAIL_IF(init_error);

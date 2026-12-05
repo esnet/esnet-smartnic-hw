@@ -1,5 +1,4 @@
-// Transfer a read-only card-info cache between independent clock domains.
-// The consumer issues one byte read at a time and waits for its response.
+// Cross one field request and its reply between independent clock domains.
 module xilinx_alveo_cardinfo_intf_cdc (
     input logic consumer_srst,
     xilinx_alveo_cardinfo_intf.consumer card_info_if_from_provider,
@@ -7,180 +6,192 @@ module xilinx_alveo_cardinfo_intf_cdc (
 );
     import xilinx_alveo_cardinfo_pkg::*;
 
+    wire provider_clk = card_info_if_from_provider.clk;
+    wire consumer_clk = card_info_if_to_consumer.clk;
     wire provider_srst = card_info_if_from_provider.srst;
-
-    // =========================================================================
-    // Reset both handshake endpoints when either interface is reset
-    // =========================================================================
     logic provider_reset = 1'b1;
     logic consumer_reset = 1'b1;
     logic provider_srst__consumer_clk;
     logic consumer_srst__provider_clk;
 
     sync_reset #(.INPUT_ACTIVE_HIGH(1)) i_sync_reset__provider (
-        .clk_in  ( card_info_if_from_provider.clk ),
-        .rst_in  ( provider_srst ),
-        .clk_out ( card_info_if_to_consumer.clk ),
-        .rst_out ( provider_srst__consumer_clk )
+        .clk_in(provider_clk), .rst_in(provider_srst),
+        .clk_out(consumer_clk), .rst_out(provider_srst__consumer_clk)
     );
-
     sync_reset #(.INPUT_ACTIVE_HIGH(1)) i_sync_reset__consumer (
-        .clk_in  ( card_info_if_to_consumer.clk ),
-        .rst_in  ( consumer_srst ),
-        .clk_out ( card_info_if_from_provider.clk ),
-        .rst_out ( consumer_srst__provider_clk )
+        .clk_in(consumer_clk), .rst_in(consumer_srst),
+        .clk_out(provider_clk), .rst_out(consumer_srst__provider_clk)
     );
 
-    always_ff @(posedge card_info_if_from_provider.clk) begin
+    always_ff @(posedge provider_clk)
         provider_reset <= provider_srst || consumer_srst__provider_clk;
-    end
-
-    always_ff @(posedge card_info_if_to_consumer.clk) begin
+    always_ff @(posedge consumer_clk)
         consumer_reset <= consumer_srst || provider_srst__consumer_clk;
-    end
 
     assign card_info_if_to_consumer.srst = consumer_reset;
 
-    // =========================================================================
-    // Publish availability, error and length as one coherent sample
-    // =========================================================================
-    sync_bus_sampled #(
-        .DATA_WID  ( LEN_WID + 2 ),
-        .RST_VALUE ( '0 )
-    ) i_sync_bus_sampled__status (
-        .clk_in   ( card_info_if_from_provider.clk ),
-        .rst_in   ( provider_reset ),
-        .data_in  ( {card_info_if_from_provider.vld,
-                     card_info_if_from_provider.error,
-                     card_info_if_from_provider.len} ),
-        .clk_out  ( card_info_if_to_consumer.clk ),
-        .rst_out  ( consumer_reset ),
-        .data_out ( {card_info_if_to_consumer.vld,
-                     card_info_if_to_consumer.error,
-                     card_info_if_to_consumer.len} )
+    sync_bus_sampled #(.DATA_WID(LEN_WID + 2), .RST_VALUE('0)) i_sync_bus_sampled__status (
+        .clk_in(provider_clk), .rst_in(provider_reset),
+        .data_in({card_info_if_from_provider.published,
+                  card_info_if_from_provider.provider_error,
+                  card_info_if_from_provider.snapshot_len}),
+        .clk_out(consumer_clk), .rst_out(consumer_reset),
+        .data_out({card_info_if_to_consumer.published,
+                   card_info_if_to_consumer.provider_error,
+                   card_info_if_to_consumer.snapshot_len})
     );
 
-    // =========================================================================
-    // Byte requests
-    // =========================================================================
-    logic read_pending;
+    // Hold a consumer request until the mailbox accepts it.
+    logic request_pending;
     logic request_sent;
-    logic [ADDR_WID-1:0] request_addr;
+    field_t request_field;
+    logic [$bits(field_t)-1:0] incoming_field;
     logic request_ready;
-    logic request_valid;
     logic request_ack;
-    logic [ADDR_WID-1:0] provider_addr;
     logic response_ack;
-    logic [DATA_WID-1:0] consumer_data;
+    logic waiting_header;
+    logic [7:0] consumer_bytes_left;
+    logic [9:0] consumer_beat;
+    wire response_valid = !consumer_reset && request_pending && request_sent && response_ack;
 
-    assign request_valid = read_pending && !request_sent;
-
-    always_ff @(posedge card_info_if_to_consumer.clk) begin
+    always_ff @(posedge consumer_clk) begin
         if (consumer_reset) begin
-            read_pending <= 1'b0;
+            request_pending <= 1'b0;
             request_sent <= 1'b0;
-            request_addr <= '0;
+            waiting_header <= 1'b0;
         end else begin
-            if (card_info_if_to_consumer.rd && !read_pending) begin
-                read_pending <= 1'b1;
+            if (card_info_if_to_consumer.req && !request_pending) begin
+                request_pending <= 1'b1;
                 request_sent <= 1'b0;
-                request_addr <= card_info_if_to_consumer.rd_addr;
+                request_field <= card_info_if_to_consumer.req_field;
+                waiting_header <= 1'b1;
             end
-            if (request_valid && request_ready) request_sent <= 1'b1;
-            if (response_ack && request_sent) read_pending <= 1'b0;
+            if (request_pending && !request_sent && request_ready) request_sent <= 1'b1;
+            if (response_valid) begin
+                if (waiting_header) begin
+                    waiting_header <= 1'b0;
+                    consumer_bytes_left <= consumer_beat[7:0];
+                    if (consumer_beat[9:8] != FIELD_FOUND || consumer_beat[7:0] == 0)
+                        request_pending <= 1'b0;
+                end else begin
+                    consumer_bytes_left <= consumer_bytes_left - 1'b1;
+                    if (consumer_bytes_left == 1) request_pending <= 1'b0;
+                end
+            end
         end
     end
 
-    sync_bus #(
-        .DATA_WID  ( ADDR_WID ),
-        .RST_VALUE ( '0 )
-    ) i_sync_bus__request (
-        .clk_in   ( card_info_if_to_consumer.clk ),
-        .rst_in   ( consumer_reset ),
-        .rdy_in   ( request_ready ),
-        .req_in   ( request_valid ),
-        .data_in  ( request_addr ),
-        .clk_out  ( card_info_if_from_provider.clk ),
-        .rst_out  ( provider_reset ),
-        .ack_out  ( request_ack ),
-        .data_out ( provider_addr )
+    sync_bus #(.DATA_WID($bits(field_t)), .RST_VALUE('0)) i_sync_bus__request (
+        .clk_in(consumer_clk), .rst_in(consumer_reset),
+        .rdy_in(request_ready), .req_in(request_pending && !request_sent),
+        .data_in(request_field),
+        .clk_out(provider_clk), .rst_out(provider_reset),
+        .ack_out(request_ack), .data_out(incoming_field)
     );
 
-    logic provider_read_active = 1'b0;
-    logic discard_response = 1'b0;
-    logic request_queued;
-    logic [ADDR_WID-1:0] queued_addr;
+    assign card_info_if_to_consumer.rsp_valid = response_valid && waiting_header;
+    assign card_info_if_to_consumer.rsp_status = field_status_t'(consumer_beat[9:8]);
+    assign card_info_if_to_consumer.rsp_len = consumer_beat[7:0];
+    assign card_info_if_to_consumer.data_valid = response_valid && !waiting_header;
+    assign card_info_if_to_consumer.data = consumer_beat[7:0];
 
-    // A consumer reset invalidates an old read but does not cancel it at the
-    // provider. Drain its response before dispatching another byte request.
-    always @(posedge card_info_if_from_provider.clk) begin
-        card_info_if_from_provider.rd <= 1'b0;
-        if (provider_srst) begin
-            provider_read_active <= 1'b0;
-            discard_response <= 1'b0;
-        end else begin
-            if (provider_reset && provider_read_active) discard_response <= 1'b1;
-            if (card_info_if_from_provider.rd_vld && provider_read_active) begin
-                provider_read_active <= 1'b0;
-                discard_response <= 1'b0;
-            end
-            if (!provider_reset && request_queued && !provider_read_active) begin
-                card_info_if_from_provider.rd <= 1'b1;
-                card_info_if_from_provider.rd_addr <= queued_addr;
-                provider_read_active <= 1'b1;
-                discard_response <= 1'b0;
-            end
-        end
-        if (provider_reset) begin
+    // A provider can deliver every byte on consecutive cycles. Capture a
+    // complete reply before forwarding it through the response mailbox.
+    typedef enum logic [2:0] {
+        IDLE, WAIT_HEADER, CAPTURE, SEND_HEADER, LOAD_BYTE, SEND_BYTE
+    } provider_state_t;
+    provider_state_t state = IDLE;
+    logic request_queued;
+    field_t queued_field;
+    logic discard_response = 1'b0;
+    field_status_t reply_status;
+    logic [7:0] reply_len;
+    logic [7:0] capture_index;
+    logic [7:0] send_index;
+    logic [7:0] payload [256];
+    logic [7:0] payload_byte;
+    logic response_ready;
+    wire dispatch = state == IDLE && request_queued && !provider_reset && !provider_srst;
+
+    assign card_info_if_from_provider.req = dispatch;
+    assign card_info_if_from_provider.req_field = queued_field;
+
+    always_ff @(posedge provider_clk) begin
+        if (provider_reset || provider_srst) begin
             request_queued <= 1'b0;
-            queued_addr <= '0;
         end else begin
-            if (request_queued && !provider_read_active) request_queued <= 1'b0;
+            if (dispatch) request_queued <= 1'b0;
             if (request_ack) begin
                 request_queued <= 1'b1;
-                queued_addr <= provider_addr;
+                queued_field <= field_t'(incoming_field);
             end
         end
-    end
 
-    // =========================================================================
-    // Byte responses; retain pulse-valid provider data until accepted
-    // =========================================================================
-    logic response_pending;
-    logic response_ready;
-    logic [DATA_WID-1:0] response_data;
-
-    always_ff @(posedge card_info_if_from_provider.clk) begin
-        if (provider_reset) begin
-            response_pending <= 1'b0;
-            response_data <= '0;
+        if (provider_srst) begin
+            state <= IDLE;
+            discard_response <= 1'b0;
         end else begin
-            if (response_pending && response_ready) response_pending <= 1'b0;
-            if (card_info_if_from_provider.rd_vld && provider_read_active
-                && !discard_response) begin
-                response_pending <= 1'b1;
-                response_data <= card_info_if_from_provider.rd_data;
-            end
+            // Consumer reset does not reset the provider. Drain its old reply
+            // before dispatching a request from the new consumer generation.
+            if (provider_reset && (state == WAIT_HEADER || state == CAPTURE))
+                discard_response <= 1'b1;
+            case (state)
+                IDLE: if (dispatch) begin
+                    discard_response <= 1'b0;
+                    state <= WAIT_HEADER;
+                end
+                WAIT_HEADER: if (card_info_if_from_provider.rsp_valid) begin
+                    reply_status <= card_info_if_from_provider.rsp_status;
+                    reply_len <= card_info_if_from_provider.rsp_len;
+                    capture_index <= '0;
+                    if (card_info_if_from_provider.rsp_status == FIELD_FOUND &&
+                        card_info_if_from_provider.rsp_len != 0)
+                        state <= CAPTURE;
+                    else if (provider_reset || discard_response) state <= IDLE;
+                    else                                         state <= SEND_HEADER;
+                end
+                CAPTURE: if (card_info_if_from_provider.data_valid) begin
+                    capture_index <= capture_index + 1'b1;
+                    if (capture_index == reply_len - 1'b1) begin
+                        if (provider_reset || discard_response) state <= IDLE;
+                        else                                    state <= SEND_HEADER;
+                    end
+                end
+                SEND_HEADER: begin
+                    if (provider_reset) state <= IDLE;
+                    else if (response_ready) begin
+                        send_index <= '0;
+                        if (reply_status == FIELD_FOUND && reply_len != 0) state <= LOAD_BYTE;
+                        else                                               state <= IDLE;
+                    end
+                end
+                LOAD_BYTE: begin
+                    if (provider_reset) state <= IDLE;
+                    else                state <= SEND_BYTE;
+                end
+                SEND_BYTE: begin
+                    if (provider_reset) state <= IDLE;
+                    else if (response_ready) begin
+                        send_index <= send_index + 1'b1;
+                        if (send_index == reply_len - 1'b1) state <= IDLE;
+                        else                                state <= LOAD_BYTE;
+                    end
+                end
+            endcase
         end
     end
 
-    sync_bus #(
-        .DATA_WID  ( DATA_WID ),
-        .RST_VALUE ( '0 )
-    ) i_sync_bus__response (
-        .clk_in   ( card_info_if_from_provider.clk ),
-        .rst_in   ( provider_reset ),
-        .rdy_in   ( response_ready ),
-        .req_in   ( response_pending ),
-        .data_in  ( response_data ),
-        .clk_out  ( card_info_if_to_consumer.clk ),
-        .rst_out  ( consumer_reset ),
-        .ack_out  ( response_ack ),
-        .data_out ( consumer_data )
+    always_ff @(posedge provider_clk) begin
+        if (state == CAPTURE && card_info_if_from_provider.data_valid)
+            payload[capture_index] <= card_info_if_from_provider.data;
+        if (state == LOAD_BYTE) payload_byte <= payload[send_index];
+    end
+
+    sync_bus #(.DATA_WID(10), .RST_VALUE('0)) i_sync_bus__response (
+        .clk_in(provider_clk), .rst_in(provider_reset),
+        .rdy_in(response_ready), .req_in(state == SEND_HEADER || state == SEND_BYTE),
+        .data_in(state == SEND_HEADER ? {reply_status, reply_len} : {2'b0, payload_byte}),
+        .clk_out(consumer_clk), .rst_out(consumer_reset),
+        .ack_out(response_ack), .data_out(consumer_beat)
     );
-
-    assign card_info_if_to_consumer.rd_vld = !consumer_reset && read_pending
-                                        && request_sent && response_ack;
-    assign card_info_if_to_consumer.rd_data = consumer_data;
-
 endmodule : xilinx_alveo_cardinfo_intf_cdc

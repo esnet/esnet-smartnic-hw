@@ -19,8 +19,8 @@ module xilinx_alveo_vpd_init_unit_test;
     logic [2:0] init_done, init_error, init_timeout, init_early_read;
     logic [2:0][13:0] init_time_ms;
     pci_vpd_intf vpd_if[3](.clk(clk));
-    xilinx_alveo_cardinfo_intf card_info_if[3](.clk(clk));
-    xilinx_alveo_cardinfo_field_intf field_if[3](.clk(clk));
+    xilinx_alveo_cardinfo_cache_intf card_info_if[3](.clk(clk));
+    xilinx_alveo_cardinfo_intf field_if[3](.clk(clk));
     pci_vpd_intf_agent agents[3];
 
     `SVUNIT_CLK_GEN(clk, 5ns);

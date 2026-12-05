@@ -1,8 +1,8 @@
 // Firmware-written card-info cache; publication is immutable until srst.
-module xilinx_alveo_versal_card_info (
+module xilinx_alveo_versal_cardinfo (
     input  logic                         srst,
     axi4l_intf.peripheral                axil_if,
-    xilinx_alveo_cardinfo_intf.provider  card_info_if
+    xilinx_alveo_cardinfo_intf.provider   card_info_if
 );
     import axi4l_pkg::*;
     import xilinx_alveo_versal_card_info_reg_pkg::*;
@@ -198,19 +198,22 @@ module xilinx_alveo_versal_card_info (
     // =========================================================================
     // Read-only card-info provider
     // =========================================================================
-    assign card_info_if.srst = srst;
-    assign card_info_if.vld = valid;
-    assign card_info_if.error = failed;
-    assign card_info_if.len = published_length;
+    xilinx_alveo_cardinfo_cache_intf cache_if (.clk(clk));
+    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if, .field_if(card_info_if));
+
+    assign cache_if.srst = srst;
+    assign cache_if.vld = valid;
+    assign cache_if.error = failed;
+    assign cache_if.len = published_length;
 
     always_ff @(posedge clk) begin
-        if (srst) card_info_if.rd_vld <= 1'b0;
-        else      card_info_if.rd_vld <= card_info_if.rd;
-        if (card_info_if.rd) begin
-            if (!srst && valid && card_info_if.rd_addr < published_length)
-                card_info_if.rd_data <= payload[card_info_if.rd_addr[8:2]][card_info_if.rd_addr[1:0]*8 +: 8];
-            else card_info_if.rd_data <= 8'hff;
+        if (srst) cache_if.rd_vld <= 1'b0;
+        else      cache_if.rd_vld <= cache_if.rd;
+        if (cache_if.rd) begin
+            if (!srst && valid && cache_if.rd_addr < published_length)
+                cache_if.rd_data <= payload[cache_if.rd_addr[8:2]][cache_if.rd_addr[1:0]*8 +: 8];
+            else cache_if.rd_data <= 8'hff;
         end
     end
 
-endmodule : xilinx_alveo_versal_card_info
+endmodule : xilinx_alveo_versal_cardinfo

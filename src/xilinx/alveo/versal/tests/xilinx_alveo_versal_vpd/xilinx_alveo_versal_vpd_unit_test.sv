@@ -38,7 +38,7 @@ module xilinx_alveo_versal_vpd_unit_test;
         .rst_out ( cfg_srst )
     );
 
-    xilinx_alveo_versal_card_info cache (
+    xilinx_alveo_versal_cardinfo cache (
         .srst,
         .axil_if ( firmware_if ),
         .card_info_if ( provider_if )
@@ -166,7 +166,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             check_image(1);
             cfg_resetn = 0;
             repeat (16) @(negedge clk);
-            `FAIL_UNLESS(ready && provider_if.vld);
+            `FAIL_UNLESS(ready && provider_if.published);
             release_host();
             check_image(1);
         `SVTEST_END
@@ -176,7 +176,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             wait(ready);
             bus_resetn = 0;
             repeat (16) @(negedge clk);
-            `FAIL_UNLESS(ready && provider_if.vld);
+            `FAIL_UNLESS(ready && provider_if.published);
             bus_resetn = 1;
             release_host();
             check_image(1);
@@ -206,7 +206,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             wait(ready);
             `FAIL_UNLESS(DUT.init_error && DUT.init_timeout);
             publish();
-            wait(provider_if.vld);
+            wait(provider_if.published);
             repeat (100) @(negedge clk);
             `FAIL_UNLESS(DUT.init_error && DUT.init_timeout);
             release_host();

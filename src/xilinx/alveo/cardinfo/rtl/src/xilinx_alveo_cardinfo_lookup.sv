@@ -1,8 +1,8 @@
 // Index the TLV headers once per publication and stream fields on request.
 // Both interfaces use the same clock. Only the byte-cache side crosses domains.
 module xilinx_alveo_cardinfo_lookup (
-    xilinx_alveo_cardinfo_intf.consumer cache_if,
-    xilinx_alveo_cardinfo_field_intf.provider field_if
+    xilinx_alveo_cardinfo_cache_intf.consumer cache_if,
+    xilinx_alveo_cardinfo_intf.provider field_if
 );
     import xilinx_alveo_cardinfo_pkg::*;
 
@@ -37,6 +37,7 @@ module xilinx_alveo_cardinfo_lookup (
     wire [ADDR_WID:0] next_offset = {1'b0, address} + 1'b1 + cache_if.rd_data;
 
     assign field_if.srst = cache_if.srst;
+    assign field_if.snapshot_len = cache_if.len;
     assign field_if.published = cache_if.vld && !cache_if.srst;
     assign field_if.provider_error = cache_if.error && !cache_if.srst;
     assign field_if.rsp_valid = state == REPLY && !cache_if.srst;

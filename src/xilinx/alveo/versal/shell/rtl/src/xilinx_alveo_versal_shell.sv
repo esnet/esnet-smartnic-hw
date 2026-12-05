@@ -77,7 +77,7 @@ module xilinx_alveo_versal_shell
         card_info_srst <= !(&card_info_startup_count);
     end
 
-    xilinx_alveo_versal_card_info i_xilinx_alveo_versal_card_info (
+    xilinx_alveo_versal_cardinfo i_xilinx_alveo_versal_card_info (
         .srst ( card_info_srst ),
         .axil_if ( card_info_axil_if ),
         .card_info_if

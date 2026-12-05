@@ -20,7 +20,7 @@ module xilinx_alveo_vpd_image #(
     output logic [13:0] init_time_ms,
     input  logic        init_done_mask,
 
-    xilinx_alveo_cardinfo_field_intf.consumer field_if
+    xilinx_alveo_cardinfo_intf.consumer field_if
 );
     import xilinx_alveo_cardinfo_pkg::*;
 

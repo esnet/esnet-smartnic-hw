@@ -1,15 +1,9 @@
 `include "svunit_defines.svh"
 `define SVUNIT_TIMEOUT 1ms
 
-`ifndef PROVIDER_HALF_NS
-`define PROVIDER_HALF_NS 10
-`endif
-`ifndef CONSUMER_HALF_NS
-`define CONSUMER_HALF_NS 7
-`endif
-
 module xilinx_alveo_cardinfo_intf_cdc_unit_test;
     import svunit_pkg::svunit_testcase;
+    import xilinx_alveo_cardinfo_pkg::*;
 
     string name = "xilinx_alveo_cardinfo_intf_cdc_ut";
     svunit_testcase svunit_ut;
@@ -17,11 +11,15 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
     logic consumer_clk;
     logic provider_srst = 1'b1;
     logic consumer_srst = 1'b1;
-    int response_delay = 0;
-    int cycles_left;
     int provider_requests;
-    logic provider_pending = 1'b0;
-    logic [8:0] pending_addr;
+
+    typedef enum {IDLE, HEADER, PAYLOAD} provider_state_t;
+    provider_state_t provider_state = IDLE;
+    field_t active_field;
+    logic [7:0] value_index;
+    int delay_cycles;
+    int header_delay;
+    logic insert_gaps;
 
     localparam time PROVIDER_HALF = `PROVIDER_HALF_NS * 1ns;
     localparam time CONSUMER_HALF = `CONSUMER_HALF_NS * 1ns;
@@ -38,31 +36,61 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
         .card_info_if_to_consumer   ( consumer_if )
     );
 
-    function automatic byte expected_byte(input logic [8:0] addr);
-        return addr[7:0] ^ {7'b0, addr[8]} ^ 8'h96;
+    function automatic int value_len(input field_t field);
+        case (field)
+            FIELD_CARD_NAME: return 255;
+            FIELD_CARD_SN: return 5;
+            default: return 0;
+        endcase
     endfunction
 
-    // Byte data is valid for one provider cycle only.
+    function automatic field_status_t status_of(input field_t field);
+        case (field)
+            FIELD_FLASH_REG_OFFSET: return FIELD_ABSENT;
+            FIELD_CMS_REG_OFFSET: return FIELD_ERROR;
+            default: return FIELD_FOUND;
+        endcase
+    endfunction
+
+    function automatic byte value_byte(input field_t field, input int index);
+        return byte'(field) ^ byte'(index);
+    endfunction
+
+    assign provider_if.rsp_valid = provider_state == HEADER && delay_cycles == 0 && !provider_srst;
+    assign provider_if.rsp_len = 8'(value_len(active_field));
+    assign provider_if.rsp_status = status_of(active_field);
+    assign provider_if.data_valid = provider_state == PAYLOAD && delay_cycles == 0 && !provider_srst;
+    assign provider_if.data = value_byte(active_field, int'(value_index));
+
     always @(posedge provider_clk) begin
-        provider_if.rd_vld <= 1'b0;
-        provider_if.rd_data <= 8'hxx;
         if (provider_srst) begin
-            provider_pending <= 1'b0;
+            provider_state <= IDLE;
             provider_requests <= 0;
         end else begin
-            if (provider_if.rd) begin
-                provider_pending <= 1'b1;
-                pending_addr <= provider_if.rd_addr;
-                cycles_left <= response_delay;
-                provider_requests <= provider_requests + 1;
-            end
-            if (provider_pending) begin
-                if (cycles_left == 0) begin
-                    provider_if.rd_vld <= 1'b1;
-                    provider_if.rd_data <= expected_byte(pending_addr);
-                    provider_pending <= 1'b0;
-                end else cycles_left <= cycles_left - 1;
-            end
+            if (provider_if.req)
+                `FAIL_UNLESS_EQUAL(provider_state, IDLE);
+            case (provider_state)
+                IDLE: if (provider_if.req) begin
+                    active_field <= provider_if.req_field;
+                    provider_requests <= provider_requests + 1;
+                    value_index <= 0;
+                    delay_cycles <= header_delay;
+                    provider_state <= HEADER;
+                end
+                HEADER: begin
+                    if (delay_cycles > 0) delay_cycles <= delay_cycles - 1;
+                    else if (value_len(active_field) == 0) provider_state <= IDLE;
+                    else provider_state <= PAYLOAD;
+                end
+                PAYLOAD: begin
+                    if (delay_cycles > 0) delay_cycles <= delay_cycles - 1;
+                    else if (value_index == value_len(active_field) - 1) provider_state <= IDLE;
+                    else begin
+                        value_index <= value_index + 1'b1;
+                        delay_cycles <= insert_gaps ? 2 : 0;
+                    end
+                end
+            endcase
         end
     end
 
@@ -74,98 +102,134 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
         svunit_ut.setup();
         provider_srst = 1;
         consumer_srst = 1;
-        provider_if.vld = 0;
-        provider_if.error = 0;
-        provider_if.len = 0;
-        consumer_if.rd = 0;
-        consumer_if.rd_addr = 0;
-        response_delay = 0;
+        provider_if.published = 0;
+        provider_if.provider_error = 0;
+        provider_if.snapshot_len = 0;
+        consumer_if.req = 0;
+        consumer_if.req_field = FIELD_COUNT;
+        header_delay = 0;
+        insert_gaps = 0;
         repeat (16) @(negedge provider_clk);
         provider_srst = 0;
         @(negedge consumer_clk);
         consumer_srst = 0;
-        repeat (64) @(negedge consumer_clk);
+        wait(!consumer_if.srst);
     endtask
 
     task teardown();
         svunit_ut.teardown();
     endtask
 
-    task issue_read(input logic [8:0] addr);
-        @(negedge consumer_clk);
-        consumer_if.rd_addr = addr;
-        consumer_if.rd = 1;
-        @(negedge consumer_clk);
-        consumer_if.rd = 0;
+    task publish();
+        @(negedge provider_clk);
+        provider_if.snapshot_len = 9'd403;
+        provider_if.published = 1;
+        wait(consumer_if.published && !consumer_if.srst);
     endtask
 
-    task check_response(input logic [8:0] addr);
-        bit received;
-        received = 0;
-        for (int i = 0; i < 2000; i++) begin
-            @(posedge consumer_clk);
-            if (consumer_if.rd_vld) begin
-                `FAIL_UNLESS_EQUAL(consumer_if.rd_data, expected_byte(addr));
-                received = 1;
-                break;
-            end
+    task request(input field_t field);
+        @(negedge consumer_clk);
+        consumer_if.req_field = field;
+        consumer_if.req = 1;
+        @(negedge consumer_clk);
+        consumer_if.req = 0;
+    endtask
+
+    task check_reply(input field_t field);
+        do @(posedge consumer_clk); while (!consumer_if.rsp_valid);
+        `FAIL_UNLESS_EQUAL(consumer_if.rsp_status, status_of(field));
+        `FAIL_UNLESS_EQUAL(consumer_if.rsp_len, value_len(field));
+        `FAIL_IF(consumer_if.data_valid);
+        for (int i = 0; i < value_len(field); i++) begin
+            do @(posedge consumer_clk); while (!consumer_if.data_valid);
+            `FAIL_UNLESS_EQUAL(consumer_if.data, value_byte(field, i));
+            `FAIL_IF(consumer_if.rsp_valid);
         end
-        `FAIL_UNLESS(received);
     endtask
 
     `SVUNIT_TESTS_BEGIN
-        `SVTEST(coherent_status_and_error)
-            @(negedge provider_clk);
-            provider_if.len = 9'd403;
-            provider_if.vld = 1;
-            wait(consumer_if.vld);
-            `FAIL_UNLESS_EQUAL(consumer_if.len, 403);
-            `FAIL_IF(consumer_if.error);
-            @(negedge provider_clk);
-            provider_if.error = 1;
-            provider_if.vld = 0;
-            provider_if.len = 0;
-            wait(consumer_if.error);
-            `FAIL_IF(consumer_if.vld);
-            `FAIL_UNLESS_EQUAL(consumer_if.len, 0);
+        `SVTEST(coherent_publication)
+            publish();
+            `FAIL_UNLESS_EQUAL(consumer_if.snapshot_len, 403);
+            `FAIL_IF(consumer_if.provider_error);
         `SVTEST_END
 
-        `SVTEST(all_byte_addresses_and_pulse_valid_data)
-            for (int i = 0; i < 512; i++) begin
-                response_delay = i % 4;
-                issue_read(9'(i));
-                check_response(9'(i));
+        `SVTEST(terminal_provider_error)
+            @(negedge provider_clk);
+            provider_if.provider_error = 1;
+            wait(consumer_if.provider_error);
+            `FAIL_IF(consumer_if.published);
+            `FAIL_UNLESS_EQUAL(consumer_if.snapshot_len, 0);
+        `SVTEST_END
+
+        `SVTEST(maximum_reply_and_consecutive_requests)
+            publish();
+            request(FIELD_CARD_NAME);
+            check_reply(FIELD_CARD_NAME);
+            insert_gaps = 1;
+            request(FIELD_CARD_SN);
+            check_reply(FIELD_CARD_SN);
+            `FAIL_UNLESS_EQUAL(provider_requests, 2);
+        `SVTEST_END
+
+        `SVTEST(header_only_replies)
+            publish();
+            request(FIELD_FLASH_REG_OFFSET);
+            check_reply(FIELD_FLASH_REG_OFFSET);
+            request(FIELD_SC_VERSION);
+            check_reply(FIELD_SC_VERSION);
+            request(FIELD_CMS_REG_OFFSET);
+            check_reply(FIELD_CMS_REG_OFFSET);
+            repeat (24) begin
+                @(posedge consumer_clk);
+                `FAIL_IF(consumer_if.rsp_valid || consumer_if.data_valid);
             end
-            `FAIL_UNLESS_EQUAL(provider_requests, 512);
         `SVTEST_END
 
-        `SVTEST(consumer_reset_drains_old_response)
-            response_delay = 160;
-            issue_read(9'h123);
-            wait(provider_pending);
+        `SVTEST(consumer_reset_drains_in_flight_reply)
+            publish();
+            header_delay = 160;
+            request(FIELD_CARD_NAME);
+            wait(provider_state == HEADER);
             @(negedge consumer_clk);
             consumer_srst = 1;
             repeat (16) @(negedge consumer_clk);
             consumer_srst = 0;
-            repeat (64) @(negedge consumer_clk);
-            response_delay = 0;
-            issue_read(9'h056);
-            check_response(9'h056);
+            wait(!consumer_if.srst && consumer_if.published);
+            header_delay = 0;
+            request(FIELD_CARD_SN);
+            check_reply(FIELD_CARD_SN);
             `FAIL_UNLESS_EQUAL(provider_requests, 2);
         `SVTEST_END
 
-        `SVTEST(provider_reset_discards_pending_read)
-            response_delay = 160;
-            issue_read(9'h123);
-            wait(provider_pending);
+        `SVTEST(consumer_reset_interrupts_forwarding)
+            publish();
+            request(FIELD_CARD_NAME);
+            wait(consumer_if.data_valid);
+            @(negedge consumer_clk);
+            consumer_srst = 1;
+            repeat (16) @(negedge consumer_clk);
+            consumer_srst = 0;
+            wait(!consumer_if.srst && consumer_if.published);
+            request(FIELD_CARD_SN);
+            check_reply(FIELD_CARD_SN);
+            `FAIL_UNLESS_EQUAL(provider_requests, 2);
+        `SVTEST_END
+
+        `SVTEST(provider_reset_aborts_capture)
+            publish();
+            request(FIELD_CARD_NAME);
+            wait(provider_if.data_valid);
             @(negedge provider_clk);
             provider_srst = 1;
+            provider_if.published = 0;
+            provider_if.snapshot_len = 0;
             repeat (16) @(negedge provider_clk);
             provider_srst = 0;
-            repeat (64) @(negedge consumer_clk);
-            response_delay = 0;
-            issue_read(9'h1fe);
-            check_response(9'h1fe);
+            wait(!consumer_if.srst);
+            publish();
+            request(FIELD_CARD_SN);
+            check_reply(FIELD_CARD_SN);
             `FAIL_UNLESS_EQUAL(provider_requests, 1);
         `SVTEST_END
     `SVUNIT_TESTS_END

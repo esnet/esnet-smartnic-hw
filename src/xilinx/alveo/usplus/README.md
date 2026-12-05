@@ -44,23 +44,20 @@ for the firmware register map.
 
 ## VPD and initialization status
 
-`xilinx_alveo_usplus_vpd_cardinfo` combines static card attributes with the
-dynamic CMS card-info cache and supplies the common `xilinx_alveo_vpd`
-service. Static attributes include flash/CMS BAR2 offsets `0x220000` and
-`0x240000`, encoded as null-terminated `VF`/`VC` values in the internal
-card-info TLVs. The common VPD formatter removes trailing NULs from these and
-the CMS-provided text when constructing host-visible, length-delimited records.
-Dynamic attributes include the card name, serial number and controller version.
-The provider retains the full 255-byte CMS cache; its combined stream uses nine-bit
-lengths and addresses.
+`xilinx_alveo_usplus_cardinfo` acquires the CMS cache and serves field
+requests from the common VPD service. The provider adds flash and CMS
+BAR2 offsets `0x220000` and `0x240000` to its private TLV view. Other
+fields include the card name, serial number and controller version.
+The provider retains the full 255-byte CMS cache. The common VPD
+formatter removes trailing NULs when building host-visible records.
 
-Product/application identity, build ID, Git repository/hash and build time
-are supplied separately to the common VPD service as static metadata.
-`xilinx_alveo_cardinfo_intf` carries the combined cache and provider reset in
-the 50 MHz management domain. The common shell transfers cache status and
-byte reads into its free-running 100 MHz VPD domain. Frequency, function
-count and provider enablement remain explicit module parameters supplied
-from the Alveo packages.
+Product and application identity, build ID, Git repository and hash,
+and build time reach the VPD service separately as static metadata.
+`xilinx_alveo_cardinfo_intf` carries the field protocol and publication
+status in the 50 MHz management domain. The common shell transfers them
+to its free-running 100 MHz VPD domain. Frequency, function count and
+provider enablement are module parameters supplied by the Alveo packages.
+
 
 Initialization completes while PCIe reset is asserted. PCIe reset clears
 pending configuration accesses without restarting card acquisition or

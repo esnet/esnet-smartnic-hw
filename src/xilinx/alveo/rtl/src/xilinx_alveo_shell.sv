@@ -83,14 +83,17 @@ module xilinx_alveo_shell
             .card_info_if_to_consumer   ( card_info_if__100mhz )
         );
     end else begin : g__no_card_info
-        assign card_info_if.rd = 1'b0;
-        assign card_info_if.rd_addr = '0;
+        assign card_info_if.req = 1'b0;
+        assign card_info_if.req_field = xilinx_alveo_cardinfo_pkg::FIELD_COUNT;
         assign card_info_if__100mhz.srst = vpd_srst;
-        assign card_info_if__100mhz.vld = 1'b0;
-        assign card_info_if__100mhz.error = 1'b0;
-        assign card_info_if__100mhz.len = '0;
-        assign card_info_if__100mhz.rd_vld = 1'b0;
-        assign card_info_if__100mhz.rd_data = '0;
+        assign card_info_if__100mhz.published = 1'b0;
+        assign card_info_if__100mhz.provider_error = 1'b0;
+        assign card_info_if__100mhz.snapshot_len = '0;
+        assign card_info_if__100mhz.rsp_valid = 1'b0;
+        assign card_info_if__100mhz.rsp_status = xilinx_alveo_cardinfo_pkg::FIELD_ABSENT;
+        assign card_info_if__100mhz.rsp_len = '0;
+        assign card_info_if__100mhz.data_valid = 1'b0;
+        assign card_info_if__100mhz.data = '0;
     end
 
     xilinx_alveo_vpd #(

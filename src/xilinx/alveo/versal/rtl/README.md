@@ -14,7 +14,7 @@ reset. PCIe reset clears pending configuration transactions while preserving the
 image. Completion drives the shell's JTAG
 initialization-ready indication.
 
-`xilinx_alveo_versal_card_info` supplies card identity from the RPU publication
+`xilinx_alveo_versal_cardinfo` supplies card identity from the RPU publication
 bus. The VPD service waits for publication and includes card name (`PN`) and
 serial number (`SN`) when those records are present. A terminal acquisition
 failure, invalid payload or the six-second startup deadline selects static
@@ -42,7 +42,7 @@ with 100 MHz storage and 250 MHz configuration clocks.
 
 ## Firmware card-info cache
 
-`xilinx_alveo_versal_card_info` accepts a firmware-published byte cache through
+`xilinx_alveo_versal_cardinfo` accepts a firmware-published byte cache through
 a 32-bit AXI-Lite peripheral and exposes it through
 `xilinx_alveo_cardinfo_intf`. All interfaces use the AXI-Lite clock. The OOC
 build constrains that clock to 100 MHz. The register offsets are defined in
@@ -78,11 +78,12 @@ upper command bytes are ignored. Unsupported addresses, writes to read-only
 registers, reads of `command`, and changes to locked storage return SLVERR.
 Zero-strobe writes to writable registers have no effect.
 
-Successful publication atomically exposes valid/length and locks the payload.
-Byte reads return a one-cycle response; reads before publication or beyond
-the published length return `0xff`. Firmware payload readback returns zero for
-bytes not written since reset. The cache does not interpret TLV contents; the
-VPD image builder validates the records and selects static fallback on errors.
+Successful publication atomically exposes valid and length and locks the
+payload. The provider validates and indexes its private TLV snapshot on the
+first field request. It serves field status, length and value through
+`xilinx_alveo_cardinfo_intf`. Firmware payload readback returns zero for
+bytes that have yet to be written since reset. VPD selects static fallback
+on a lookup error.
 
 `srst` is the synchronous initialization reset. It clears publication, errors,
 staging length and byte coverage without resetting payload memory. AXI-Lite
