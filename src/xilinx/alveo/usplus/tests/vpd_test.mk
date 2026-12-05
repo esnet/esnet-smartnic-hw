@@ -11,7 +11,7 @@ SRC_FILES += $(ONS_ROOT)/src/system_config/system_config_vpd.sv \
 override DEFINES += ONS_VPD
 EXT_LIBS += xpm
 else
-SRC_FILES += ../../rtl/src/xilinx_alveo_usplus_cardinfo.sv ../../rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv
+SRC_FILES += ../../rtl/src/xilinx_alveo_usplus_cardinfo.sv
 SUBCOMPONENTS += xilinx.alveo.vpd.rtl
 endif
 

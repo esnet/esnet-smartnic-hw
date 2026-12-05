@@ -22,15 +22,16 @@ module xilinx_alveo_usplus_qdma_wrapper_unit_test;
 
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(dma_aclk));
     pci_vpd_intf vpd_if (.clk(dma_aclk));
-    xilinx_alveo_cardinfo_cache_intf card_info_if (.clk(dma_aclk));
     xilinx_alveo_cardinfo_intf field_if (.clk(dma_aclk));
-    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if(card_info_if), .field_if);
-    assign card_info_if.srst = !dma_aresetn;
-    assign card_info_if.vld = 1'b0;
-    assign card_info_if.error = 1'b0;
-    assign card_info_if.len = '0;
-    assign card_info_if.rd_data = '0;
-    assign card_info_if.rd_vld = 1'b0;
+    assign field_if.srst = !dma_aresetn;
+    assign field_if.published = 1'b0;
+    assign field_if.provider_error = 1'b0;
+    assign field_if.snapshot_len = '0;
+    assign field_if.rsp_valid = 1'b0;
+    assign field_if.rsp_status = xilinx_alveo_cardinfo_pkg::FIELD_ABSENT;
+    assign field_if.rsp_len = '0;
+    assign field_if.data = '0;
+    assign field_if.data_valid = 1'b0;
     xilinx_pci_cfg_ext_vpd i_cfg_vpd (
         .cfg_ext_if, .vpd_cfg_srst(!dma_aresetn), .vpd_srst(!dma_aresetn), .vpd_if
     );

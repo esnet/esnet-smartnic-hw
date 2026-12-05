@@ -19,21 +19,26 @@ module xilinx_alveo_vpd_init_unit_test;
     logic [2:0] init_done, init_error, init_timeout, init_early_read;
     logic [2:0][13:0] init_time_ms;
     pci_vpd_intf vpd_if[3](.clk(clk));
-    xilinx_alveo_cardinfo_cache_intf card_info_if[3](.clk(clk));
+    logic [2:0] cache_rd;
+    logic [2:0][8:0] cache_rd_addr;
+    logic [2:0][7:0] cache_rd_data;
+    logic [2:0] cache_rd_valid;
     xilinx_alveo_cardinfo_intf field_if[3](.clk(clk));
     pci_vpd_intf_agent agents[3];
 
     `SVUNIT_CLK_GEN(clk, 5ns);
 
     for (genvar g = 0; g < 3; g++) begin : g__vpd
-        assign card_info_if[g].srst = srst || provider_srst;
-        assign card_info_if[g].vld = card_info_vld;
-        assign card_info_if[g].error = card_info_error;
-        assign card_info_if[g].len = card_info_len;
-
         xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
-            .cache_if ( card_info_if[g] ),
-            .field_if ( field_if[g] )
+            .srst           ( srst || provider_srst ),
+            .cache_valid    ( card_info_vld ),
+            .cache_error    ( card_info_error ),
+            .cache_len      ( card_info_len ),
+            .cache_rd       ( cache_rd[g] ),
+            .cache_rd_addr  ( cache_rd_addr[g] ),
+            .cache_rd_data  ( cache_rd_data[g] ),
+            .cache_rd_valid ( cache_rd_valid[g] ),
+            .field_if       ( field_if[g] )
         );
 
         xilinx_alveo_vpd_image #(
@@ -54,10 +59,10 @@ module xilinx_alveo_vpd_init_unit_test;
             .field_if(field_if[g])
         );
         always @(posedge clk) begin
-            card_info_if[g].rd_vld <= !card_info_if[g].srst && !stall_reads && card_info_if[g].rd;
-            if (card_info_if[g].rd && card_info_if[g].rd_addr < 511)
-                card_info_if[g].rd_data <= card_info_mem[card_info_if[g].rd_addr];
-            else card_info_if[g].rd_data <= 'x;
+            cache_rd_valid[g] <= !srst && !provider_srst && !stall_reads && cache_rd[g];
+            if (cache_rd[g] && cache_rd_addr[g] < 511)
+                cache_rd_data[g] <= card_info_mem[cache_rd_addr[g]];
+            else cache_rd_data[g] <= 'x;
         end
     end
 
@@ -174,7 +179,7 @@ module xilinx_alveo_vpd_init_unit_test;
             wait(init_done[0]);
             card_info_error = 1;
             card_info_vld = 1;
-            `FAIL_IF(init_error[0] || init_timeout[0] || card_info_if[0].rd);
+            `FAIL_IF(init_error[0] || init_timeout[0] || cache_rd[0]);
             check_static(0);
             `FAIL_UNLESS(init_done[0]);
             `FAIL_IF(init_error[0] || init_timeout[0]);
@@ -201,14 +206,14 @@ module xilinx_alveo_vpd_init_unit_test;
             card_info_vld = 1;
             check_static(1);
             `FAIL_UNLESS(init_error[1]);
-            `FAIL_IF(init_done[1] || init_timeout[1] || card_info_if[1].rd);
+            `FAIL_IF(init_done[1] || init_timeout[1] || cache_rd[1]);
         `SVTEST_END
 
         `SVTEST(stalled_provider)
             stall_reads = 1;
             card_info_vld = 1;
             card_info_len = 8;
-            wait(card_info_if[1].rd);
+            wait(cache_rd[1]);
             wait(init_error[1]);
             `FAIL_UNLESS(init_timeout[1]);
             check_static(1);
@@ -369,7 +374,7 @@ module xilinx_alveo_vpd_init_unit_test;
             card_info_len = 6;
             card_info_vld = 1;
             // Withhold the response to the final byte of the field.
-            wait(card_info_if[2].rd && card_info_if[2].rd_addr == 5);
+            wait(cache_rd[2] && cache_rd_addr[2] == 5);
             @(negedge clk);
             stall_reads = 1;
             wait(init_error[2]);
@@ -414,7 +419,7 @@ module xilinx_alveo_vpd_init_unit_test;
             card_info_vld = 1;
             wait(field_if[2].rsp_valid);
             `FAIL_UNLESS_EQUAL(field_if[2].rsp_status, FIELD_ERROR);
-            `FAIL_IF(card_info_if[2].rd);
+            `FAIL_IF(cache_rd[2]);
             wait(init_error[2] || init_done[2]);
             `FAIL_UNLESS(init_error[2]);
             `FAIL_IF(init_timeout[2]);
@@ -441,7 +446,7 @@ module xilinx_alveo_vpd_init_unit_test;
             card_info_mem[1] = 0;
             card_info_len = 2;
             card_info_vld = 1;
-            wait(card_info_if[2].rd);
+            wait(cache_rd[2]);
             @(negedge clk);
             provider_srst = 1;
             card_info_vld = 0;

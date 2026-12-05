@@ -1,10 +1,18 @@
 // Index the TLV headers once per publication and stream fields on request.
-// Both interfaces use the same clock. Only the byte-cache side crosses domains.
-module xilinx_alveo_cardinfo_lookup (
-    xilinx_alveo_cardinfo_cache_intf.consumer cache_if,
+// The provider's private cache read port and the field interface share a clock.
+module xilinx_alveo_cardinfo_lookup
+    import xilinx_alveo_cardinfo_pkg::*;
+(
+    input  logic                srst,
+    input  logic                cache_valid,
+    input  logic                cache_error,
+    input  logic [LEN_WID-1:0]  cache_len,
+    output logic                cache_rd,
+    output logic [ADDR_WID-1:0] cache_rd_addr,
+    input  logic [DATA_WID-1:0] cache_rd_data,
+    input  logic                cache_rd_valid,
     xilinx_alveo_cardinfo_intf.provider field_if
 );
-    import xilinx_alveo_cardinfo_pkg::*;
 
     typedef enum logic [3:0] {
         IDLE, SCAN_HEADER, READ_KEY, WAIT_KEY, READ_LEN, WAIT_LEN,
@@ -34,19 +42,18 @@ module xilinx_alveo_cardinfo_lookup (
     logic [ADDR_WID-1:0] address;
     logic [7:0] bytes_left;
     // The candidate end can exceed the entire cache. Keep the carry bit.
-    wire [ADDR_WID:0] next_offset = {1'b0, address} + 1'b1 + cache_if.rd_data;
+    wire [ADDR_WID:0] next_offset = {1'b0, address} + 1'b1 + cache_rd_data;
 
-    assign field_if.srst = cache_if.srst;
-    assign field_if.snapshot_len = cache_if.len;
-    assign field_if.published = cache_if.vld && !cache_if.srst;
-    assign field_if.provider_error = cache_if.error && !cache_if.srst;
-    assign field_if.rsp_valid = state == REPLY && !cache_if.srst;
-    assign field_if.data_valid = state == WAIT_VALUE && cache_if.rd_vld && !cache_if.srst;
-    assign field_if.data = cache_if.rd_data;
+    assign field_if.srst = srst;
+    assign field_if.snapshot_len = cache_len;
+    assign field_if.published = cache_valid && !srst;
+    assign field_if.provider_error = cache_error && !srst;
+    assign field_if.rsp_valid = state == REPLY && !srst;
+    assign field_if.data_valid = state == WAIT_VALUE && cache_rd_valid && !srst;
+    assign field_if.data = cache_rd_data;
 
-    assign cache_if.rd = !cache_if.srst &&
-                        (state == READ_KEY || state == READ_LEN || state == READ_VALUE);
-    assign cache_if.rd_addr = address;
+    assign cache_rd = !srst && (state == READ_KEY || state == READ_LEN || state == READ_VALUE);
+    assign cache_rd_addr = address;
 
     always_comb begin
         field_if.rsp_status = FIELD_ERROR;
@@ -62,7 +69,7 @@ module xilinx_alveo_cardinfo_lookup (
     end
 
     always_ff @(posedge field_if.clk) begin
-        if (cache_if.srst) begin
+        if (srst) begin
             state <= IDLE;
             indexed <= 1'b0;
             malformed <= 1'b0;
@@ -76,10 +83,10 @@ module xilinx_alveo_cardinfo_lookup (
                     else         state <= SCAN_HEADER;
                 end
                 SCAN_HEADER: begin
-                    if (address == cache_if.len) begin
+                    if (address == cache_len) begin
                         indexed <= 1'b1;
                         state <= REPLY;
-                    end else if ({1'b0, address} + 1'b1 >= {1'b0, cache_if.len}) begin
+                    end else if ({1'b0, address} + 1'b1 >= {1'b0, cache_len}) begin
                         indexed <= 1'b1;
                         malformed <= 1'b1;
                         state <= REPLY;
@@ -88,14 +95,14 @@ module xilinx_alveo_cardinfo_lookup (
                     end
                 end
                 READ_KEY: state <= WAIT_KEY;
-                WAIT_KEY: if (cache_if.rd_vld) begin
-                    scanned_field <= decode_key(cache_if.rd_data);
+                WAIT_KEY: if (cache_rd_valid) begin
+                    scanned_field <= decode_key(cache_rd_data);
                     address <= address + 1'b1;
                     state <= READ_LEN;
                 end
                 READ_LEN: state <= WAIT_LEN;
-                WAIT_LEN: if (cache_if.rd_vld) begin
-                    if (next_offset > {1'b0, cache_if.len}) begin
+                WAIT_LEN: if (cache_rd_valid) begin
+                    if (next_offset > {1'b0, cache_len}) begin
                         indexed <= 1'b1;
                         malformed <= 1'b1;
                         state <= REPLY;
@@ -103,7 +110,7 @@ module xilinx_alveo_cardinfo_lookup (
                         if (scanned_field < FIELD_COUNT && !present[scanned_field]) begin
                             present[scanned_field] <= 1'b1;
                             offsets[scanned_field] <= address + 1'b1;
-                            lengths[scanned_field] <= cache_if.rd_data;
+                            lengths[scanned_field] <= cache_rd_data;
                         end
                         address <= next_offset[ADDR_WID-1:0];
                         state <= SCAN_HEADER;
@@ -119,7 +126,7 @@ module xilinx_alveo_cardinfo_lookup (
                     end
                 end
                 READ_VALUE: state <= WAIT_VALUE;
-                WAIT_VALUE: if (cache_if.rd_vld) begin
+                WAIT_VALUE: if (cache_rd_valid) begin
                     if (bytes_left == 1) begin
                         state <= IDLE;
                     end else begin

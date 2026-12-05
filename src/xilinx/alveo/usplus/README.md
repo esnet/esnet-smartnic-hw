@@ -101,12 +101,8 @@ make -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext
 
 Set `ONS_VPD=1` to select the ONS image builder and configuration-space bridge.
 
-The provider test checks static offset formatting, the complete dynamic
-cache, accesses crossing byte 255 and reset behavior:
-
-```sh
-make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_vpd_cardinfo
-```
+Set `OFFSET_EDGE_CASES=1` on the management integration test to check
+zero and full-width offsets in the VPD text.
 
 U55C and U280 expose the CMS HBM-monitor inputs. These inputs are tied to
 zero until HBM controllers supply temperature and trip information; leave

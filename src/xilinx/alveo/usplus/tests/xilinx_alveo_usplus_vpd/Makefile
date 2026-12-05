@@ -1,6 +1,8 @@
+OFFSET_EDGE_CASES ?= 0
+override DEFINES += OFFSET_EDGE_CASES=$(OFFSET_EDGE_CASES)
+
 SRC_FILES = \
     ../../rtl/src/xilinx_alveo_usplus_cardinfo.sv \
-    ../../rtl/src/xilinx_alveo_usplus_vpd_cardinfo.sv \
     ../../rtl/src/xilinx_alveo_usplus_cms_cardinfo.sv
 SUBCOMPONENTS = \
     xilinx.alveo.vpd.rtl \

@@ -41,7 +41,12 @@ module xilinx_alveo_usplus_vpd_unit_test;
     xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
     xilinx_alveo_cardinfo_intf card_info_if__vpd (.clk(vpd_clk));
 
-    xilinx_alveo_usplus_cardinfo #(.FETCH_TIMEOUT_CYCLES(20000)) i_card_info (
+    localparam bit OFFSET_EDGE_CASES = `OFFSET_EDGE_CASES != 0;
+    xilinx_alveo_usplus_cardinfo #(
+        .FLASH_REG_OFFSET    ( OFFSET_EDGE_CASES ? 32'h00000000 : 32'h00220000 ),
+        .CMS_REG_OFFSET      ( OFFSET_EDGE_CASES ? 32'hffffffff : 32'h00240000 ),
+        .FETCH_TIMEOUT_CYCLES ( 20000 )
+    ) i_card_info (
         .cms_srst             ( srst ),
         .axil_from_controller ( cms_axil_from_controller ),
         .axil_to_cms          ( cms_axil_to_peripheral ),
@@ -149,8 +154,8 @@ module xilinx_alveo_usplus_vpd_unit_test;
         byte sn[];
         byte flash_offset[];
         byte cms_offset[];
-        string flash_text = "Flash offset  : 0x220000";
-        string cms_text = "CMS offset    : 0x240000";
+        string flash_text = OFFSET_EDGE_CASES ? "Flash offset  : 0x0" : "Flash offset  : 0x220000";
+        string cms_text = OFFSET_EDGE_CASES ? "CMS offset    : 0xffffffff" : "CMS offset    : 0x240000";
         vpd_agents[pf].read();
         `FAIL_UNLESS(vpd_agents[pf].is_valid());
         image = vpd_agents[pf].get_vpd();

@@ -20,7 +20,6 @@ module xilinx_alveo_usplus_cardinfo #(
     logic [7:0] cms_card_info_rd_addr;
     logic [7:0] cms_card_info_rd_data;
     logic cms_card_info_rd_vld;
-    xilinx_alveo_cardinfo_cache_intf cache_if (.clk(cms_clk));
 
     xilinx_alveo_usplus_cms_cardinfo #(
         .FETCH_TIMEOUT_CYCLES ( FETCH_TIMEOUT_CYCLES )
@@ -36,27 +35,82 @@ module xilinx_alveo_usplus_cardinfo #(
         .error_bad_axil_transaction, .error_card_info_length
     );
 
-    xilinx_alveo_usplus_vpd_cardinfo #(
-        .FLASH_REG_OFFSET(FLASH_REG_OFFSET), .CMS_REG_OFFSET(CMS_REG_OFFSET)
-    ) i_cache_view (
-        .clk               ( cms_clk ),
-        .srst              ( cms_srst ),
-        .source_vld        ( cms_card_info_vld ),
-        .source_len        ( cms_card_info_len ),
-        .source_rd         ( cms_card_info_rd ),
-        .source_rd_addr    ( cms_card_info_rd_addr ),
-        .source_rd_data    ( cms_card_info_rd_data ),
-        .source_rd_vld     ( cms_card_info_rd_vld ),
-        .card_info_vld     ( cache_if.vld ),
-        .card_info_len     ( cache_if.len ),
-        .card_info_rd      ( cache_if.rd ),
-        .card_info_rd_addr ( cache_if.rd_addr ),
-        .card_info_rd_data ( cache_if.rd_data ),
-        .card_info_rd_vld  ( cache_if.rd_vld )
-    );
+    logic [8:0] cache_len;
+    logic cache_rd;
+    logic [8:0] cache_rd_addr;
+    logic [7:0] cache_rd_data;
+    logic cache_rd_valid;
 
-    assign cache_if.srst = cms_srst;
-    assign cache_if.error = error_fetch_timeout || error_boot_timeout
-                         || error_bad_axil_transaction || error_card_info_length;
-    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if, .field_if(card_info_if));
+    // =========================================================================
+    // Static card attributes
+    // =========================================================================
+    function automatic logic [7:0][7:0] hex_string(input logic [31:0] value);
+        for (int i = 0; i < 8; i++) begin
+            hex_string[i] = value[i*4 +: 4] > 9
+                          ? value[i*4 +: 4] - 10 + "a"
+                          : value[i*4 +: 4] + "0";
+        end
+    endfunction
+
+    function automatic int hex_length(input logic [31:0] value);
+        for (int i = 7; i > 0; i--) begin
+            if (value[i*4 +: 4] != 0) return i + 1;
+        end
+        return 1;
+    endfunction
+
+    localparam logic [7:0][7:0] FLASH_HEX = hex_string(FLASH_REG_OFFSET);
+    localparam logic [7:0][7:0] CMS_HEX = hex_string(CMS_REG_OFFSET);
+    localparam int FLASH_HEX_LEN = hex_length(FLASH_REG_OFFSET);
+    localparam int CMS_HEX_LEN = hex_length(CMS_REG_OFFSET);
+    localparam FLASH_LABEL = "Flash offset  : 0x";
+    localparam CMS_LABEL = "CMS offset    : 0x";
+    localparam logic [7:0] FLASH_LEN = $bits(FLASH_LABEL)/8 + FLASH_HEX_LEN + 1;
+    localparam logic [7:0] CMS_LEN = $bits(CMS_LABEL)/8 + CMS_HEX_LEN + 1;
+    localparam int PREFIX_LEN = 4 + int'(FLASH_LEN) + int'(CMS_LEN);
+    localparam int PREFIX_ADDR_WID = $clog2(PREFIX_LEN);
+    localparam logic [0:PREFIX_LEN-1][7:0] PREFIX = {
+        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET,
+        FLASH_LEN, FLASH_LABEL, FLASH_HEX[FLASH_HEX_LEN-1:0], 8'b0,
+        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CMS_REG_OFFSET,
+        CMS_LEN, CMS_LABEL, CMS_HEX[CMS_HEX_LEN-1:0], 8'b0
+    };
+
+    // =========================================================================
+    // Cache access
+    // =========================================================================
+    logic [8:0] source_addr;
+    logic       prefix_vld;
+    logic [7:0] prefix_data;
+
+    assign cache_len = 9'(PREFIX_LEN) + {1'b0, cms_card_info_len};
+    assign source_addr = cache_rd_addr - 9'(PREFIX_LEN);
+    assign cms_card_info_rd = !cms_srst && cache_rd && cache_rd_addr >= PREFIX_LEN
+                           && source_addr < {1'b0, cms_card_info_len};
+    assign cms_card_info_rd_addr = source_addr[7:0];
+
+    always_ff @(posedge cms_clk) begin
+        if (cms_srst) prefix_vld <= 1'b0;
+        else          prefix_vld <= cache_rd && !cms_card_info_rd;
+        if (cache_rd) begin
+            if (cache_rd_addr < PREFIX_LEN)
+                prefix_data <= PREFIX[cache_rd_addr[PREFIX_ADDR_WID-1:0]];
+            else prefix_data <= 8'hff;
+        end
+    end
+
+    // The consumer issues one request at a time and waits for its response.
+    assign cache_rd_valid = !cms_srst && (prefix_vld || cms_card_info_rd_vld);
+    assign cache_rd_data = prefix_vld ? prefix_data : cms_card_info_rd_data;
+
+    wire cache_error = error_fetch_timeout || error_boot_timeout
+                    || error_bad_axil_transaction || error_card_info_length;
+
+    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
+        .srst        ( cms_srst ),
+        .cache_valid ( cms_card_info_vld ),
+        .cache_error, .cache_len,
+        .cache_rd, .cache_rd_addr, .cache_rd_data, .cache_rd_valid,
+        .field_if    ( card_info_if )
+    );
 endmodule : xilinx_alveo_usplus_cardinfo

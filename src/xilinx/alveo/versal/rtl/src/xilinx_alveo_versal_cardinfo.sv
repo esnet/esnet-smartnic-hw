@@ -1,7 +1,7 @@
 // Firmware-written card-info cache; publication is immutable until srst.
 module xilinx_alveo_versal_cardinfo (
-    input  logic                         srst,
-    axi4l_intf.peripheral                axil_if,
+    input  logic                          srst,
+    axi4l_intf.peripheral                 axil_if,
     xilinx_alveo_cardinfo_intf.provider   card_info_if
 );
     import axi4l_pkg::*;
@@ -198,21 +198,27 @@ module xilinx_alveo_versal_cardinfo (
     // =========================================================================
     // Read-only card-info provider
     // =========================================================================
-    xilinx_alveo_cardinfo_cache_intf cache_if (.clk(clk));
-    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (.cache_if, .field_if(card_info_if));
+    logic cache_rd;
+    logic [8:0] cache_rd_addr;
+    logic [7:0] cache_rd_data;
+    logic cache_rd_valid;
 
-    assign cache_if.srst = srst;
-    assign cache_if.vld = valid;
-    assign cache_if.error = failed;
-    assign cache_if.len = published_length;
+    xilinx_alveo_cardinfo_lookup i_cardinfo_lookup (
+        .srst,
+        .cache_valid ( valid ),
+        .cache_error ( failed ),
+        .cache_len   ( published_length ),
+        .cache_rd, .cache_rd_addr, .cache_rd_data, .cache_rd_valid,
+        .field_if    ( card_info_if )
+    );
 
     always_ff @(posedge clk) begin
-        if (srst) cache_if.rd_vld <= 1'b0;
-        else      cache_if.rd_vld <= cache_if.rd;
-        if (cache_if.rd) begin
-            if (!srst && valid && cache_if.rd_addr < published_length)
-                cache_if.rd_data <= payload[cache_if.rd_addr[8:2]][cache_if.rd_addr[1:0]*8 +: 8];
-            else cache_if.rd_data <= 8'hff;
+        if (srst) cache_rd_valid <= 1'b0;
+        else      cache_rd_valid <= cache_rd;
+        if (cache_rd) begin
+            if (!srst && valid && cache_rd_addr < published_length)
+                cache_rd_data <= payload[cache_rd_addr[8:2]][cache_rd_addr[1:0]*8 +: 8];
+            else cache_rd_data <= 8'hff;
         end
     end
 
