@@ -21,6 +21,7 @@ module esnet_smartnic
     // Interfaces
     axi4l_intf axil_if ();
     axi4l_intf axil_debug_if ();
+    axi4l_intf card_info_axil_if ();
 
     shell_intf shell_if ();
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(m_axi_pcie0_aclk));
@@ -87,6 +88,7 @@ module esnet_smartnic
         .gt_txn_out       ( {qsfp3_4x_gtx_n, qsfp2_4x_gtx_n} ),
         .axil_top         ( axil_debug_if ),
         .cfg_ext_if,
+        .card_info_axil_if,
         .dma_aclk         ( m_axi_pcie0_aclk ),
         .dma_aresetn      ( m_axi_pcie0_aresetn ),
         .pkt_h2c_dma      ( pkt_h2c_dma ),

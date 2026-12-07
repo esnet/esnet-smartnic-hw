@@ -20,6 +20,7 @@ create_root_design ""
 #
 #   1. Clock / reset outputs — clk_pl0_100mhz (pl0_ref_clk) and rstn_pl0_100mhz
 #   2. PCIE0 endpoint        — GT, AXI4, AXI4S streaming, clock, and reset ports
+#   3. RPU card-info master  — 32-bit AXI-Lite on the 100 MHz PL clock
 #
 # =============================================================================
 
@@ -384,4 +385,32 @@ set qsfp2_322mhz [create_bd_intf_port \
     -mode Slave -vlnv xilinx.com:interface:diff_clock_rtl:1.0 qsfp2_322mhz]
 set_property CONFIG.FREQ_HZ {322265625} $qsfp2_322mhz
 
+# =========================================================================
+# RPU card-info publication peripheral
+#
+# Extend the existing 100 MHz RPU interconnect. SmartConnect decodes the
+# full RPU address; the RTL boundary selects the local 4 KiB window offset.
+# =========================================================================
+set_property CONFIG.NUM_MI {3} [get_bd_cells base_logic/rpu_sc]
+current_bd_instance [get_bd_cells base_logic]
+create_bd_intf_pin -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 m_axi_card_info
+connect_bd_intf_net [get_bd_intf_pins rpu_sc/M02_AXI] [get_bd_intf_pins m_axi_card_info]
+current_bd_instance /
+
+set card_info_port [create_bd_intf_port \
+    -mode Master -vlnv xilinx.com:interface:aximm_rtl:1.0 m_axi_card_info]
+set_property -dict [list \
+    CONFIG.PROTOCOL {AXI4LITE} \
+    CONFIG.ADDR_WIDTH {32} \
+    CONFIG.DATA_WIDTH {32} \
+    CONFIG.HAS_PROT {1} \
+] $card_info_port
+connect_bd_intf_net [get_bd_intf_pins base_logic/m_axi_card_info] $card_info_port
+set_property CONFIG.ASSOCIATED_BUSIF {m_axi_card_info} [get_bd_ports clk_pl0_100mhz]
+set_property CONFIG.ASSOCIATED_RESET {rstn_pl0_100mhz} [get_bd_ports clk_pl0_100mhz]
+assign_bd_address -offset 0x80045000 -range 0x1000 \
+    -target_address_space [get_bd_addr_spaces cips/M_AXI_LPD] \
+    [get_bd_addr_segs m_axi_card_info/Reg] -force
+
+validate_bd_design
 save_bd_design

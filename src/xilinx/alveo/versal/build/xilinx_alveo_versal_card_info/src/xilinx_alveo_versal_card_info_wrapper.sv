@@ -1,0 +1,64 @@
+module xilinx_alveo_versal_card_info_wrapper (
+    input  logic        clk,
+    input  logic        srst,
+    input  logic        aresetn,
+    input  logic        awvalid,
+    input  logic [31:0] awaddr,
+    output logic        awready,
+    input  logic        wvalid,
+    input  logic [31:0] wdata,
+    input  logic [3:0]  wstrb,
+    output logic        wready,
+    output logic        bvalid,
+    output logic [1:0]  bresp,
+    input  logic        bready,
+    input  logic        arvalid,
+    input  logic [31:0] araddr,
+    output logic        arready,
+    output logic        rvalid,
+    output logic [31:0] rdata,
+    output logic [1:0]  rresp,
+    input  logic        rready,
+    input  logic        card_rd,
+    input  logic [8:0]  card_rd_addr,
+    output logic        card_valid,
+    output logic        card_error,
+    output logic [8:0]  card_length,
+    output logic        card_rd_vld,
+    output logic [7:0]  card_rd_data
+);
+    axi4l_intf axil_if ();
+    pci_vpd_card_info_intf card_info_if (.clk(clk));
+
+    assign axil_if.aclk = clk;
+    assign axil_if.aresetn = aresetn;
+    assign axil_if.awvalid = awvalid;
+    assign axil_if.awaddr = awaddr;
+    assign axil_if.awprot = '0;
+    assign awready = axil_if.awready;
+    assign axil_if.wvalid = wvalid;
+    assign axil_if.wdata = wdata;
+    assign axil_if.wstrb = wstrb;
+    assign wready = axil_if.wready;
+    assign bvalid = axil_if.bvalid;
+    assign bresp = axil_if.bresp;
+    assign axil_if.bready = bready;
+    assign axil_if.arvalid = arvalid;
+    assign axil_if.araddr = araddr;
+    assign axil_if.arprot = '0;
+    assign arready = axil_if.arready;
+    assign rvalid = axil_if.rvalid;
+    assign rdata = axil_if.rdata;
+    assign rresp = axil_if.rresp;
+    assign axil_if.rready = rready;
+
+    assign card_info_if.rd = card_rd;
+    assign card_info_if.rd_addr = card_rd_addr;
+    assign card_valid = card_info_if.vld;
+    assign card_error = card_info_if.error;
+    assign card_length = card_info_if.len;
+    assign card_rd_vld = card_info_if.rd_vld;
+    assign card_rd_data = card_info_if.rd_data;
+
+    xilinx_alveo_versal_card_info DUT (.*);
+endmodule : xilinx_alveo_versal_card_info_wrapper

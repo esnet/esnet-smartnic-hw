@@ -68,7 +68,7 @@ module xilinx_pci_vpd_unit_test;
     pci_vpd_intf vpd_if (.clk(cms_clk));
 
 `ifdef ONS_VPD
-    xilinx_cms_cardinfo_fetch_fsm DUT0(.abort(1'b0), .*);
+    xilinx_cms_cardinfo_fetch_fsm DUT0(.error_fetch_timeout(), .*);
 `else
     logic cms_card_info_vld;
     logic [7:0] cms_card_info_len;
@@ -279,6 +279,50 @@ module xilinx_pci_vpd_unit_test;
             `FAIL_UNLESS(vpd_r.checksum_ok);
         `SVTEST_END
 
+        `SVTEST(all_text_fields_are_length_delimited)
+            vpd_t image;
+            vpd_r_t records;
+            vpd_resource_t product;
+            byte flash_offset[];
+            byte cms_offset[];
+            string expected_flash = "Flash offset  : 0xabcdef01";
+            string expected_cms = "CMS offset    : 0x56782345";
+            wait(init_done || init_error);
+            `FAIL_UNLESS(init_done);
+            `FAIL_IF(init_error);
+            vpd_agent.read();
+            `FAIL_UNLESS(vpd_agent.is_valid());
+            image = vpd_agent.get_vpd();
+            product = vpd_get_resource(image, pci_vpd_pkg::VPD_TAG_ID);
+            `FAIL_UNLESS_EQUAL(product.value.size(), $bits(PRODUCT_ID)/8);
+            foreach (product.value[i]) begin
+                `FAIL_IF_EQUAL(product.value[i], 0);
+            end
+            records = vpd_parse_vpd_r(image);
+            `FAIL_UNLESS(records.valid && records.checksum_ok);
+            foreach (records.records[i]) begin
+                if (records.records[i].name != "RV") begin
+                    foreach (records.records[i].value[j]) begin
+                        `FAIL_IF_EQUAL(records.records[i].value[j], 0);
+                    end
+                end
+            end
+            flash_offset = vpd_r_get_record_value(records, "VF");
+            cms_offset = vpd_r_get_record_value(records, "VC");
+            `FAIL_UNLESS_EQUAL(flash_offset.size(), expected_flash.len());
+            `FAIL_UNLESS_EQUAL(cms_offset.size(), expected_cms.len());
+            if (flash_offset.size() == expected_flash.len()) begin
+                foreach (flash_offset[i]) begin
+                    `FAIL_UNLESS_EQUAL(flash_offset[i], expected_flash.getc(i));
+                end
+            end
+            if (cms_offset.size() == expected_cms.len()) begin
+                foreach (cms_offset[i]) begin
+                    `FAIL_UNLESS_EQUAL(cms_offset[i], expected_cms.getc(i));
+                end
+            end
+        `SVTEST_END
+
         `SVTEST(vpd_r_default_check)
             vpd_t vpd;
             vpd_r_t vpd_r;
@@ -312,7 +356,7 @@ module xilinx_pci_vpd_unit_test;
 `endif
 
         `SVTEST(sn_check)
-            localparam byte EXP_SN [13] = "50121119CSPM\0";
+            localparam byte EXP_SN [12] = "50121119CSPM";
             bit compare_ok;
             vpd_t vpd;
             vpd_r_t vpd_r;

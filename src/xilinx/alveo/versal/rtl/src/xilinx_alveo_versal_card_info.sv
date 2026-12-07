@@ -1,0 +1,216 @@
+// Firmware-written card-info cache; publication is immutable until srst.
+module xilinx_alveo_versal_card_info (
+    input  logic                     srst,
+    axi4l_intf.peripheral            axil_if,
+    pci_vpd_card_info_intf.provider  card_info_if
+);
+    import axi4l_pkg::*;
+    import xilinx_alveo_versal_card_info_reg_pkg::*;
+
+    // =========================================================================
+    // AXI-Lite access
+    // =========================================================================
+    localparam int ADDR_WID = axil_if.ADDR_WID;
+    localparam int CAPACITY = 511;
+    localparam int WORDS = 128;
+
+    logic clk;
+    logic bus_srst;
+    logic wr;
+    logic [ADDR_WID-1:0] wr_addr;
+    logic [31:0] wr_data;
+    logic [3:0] wr_strb;
+    resp_t wr_resp;
+    resp_t wr_resp_q;
+    logic wr_ack;
+    logic rd;
+    logic [ADDR_WID-1:0] rd_addr;
+    logic [31:0] rd_data;
+    resp_t rd_resp;
+    resp_t rd_resp_q;
+    logic [31:0] rd_data_q;
+    logic rd_ack;
+    logic [ADDR_WID-1:0] wr_word_addr;
+    logic [ADDR_WID-1:0] rd_word_addr;
+
+    initial begin
+        std_pkg::param_check_gt(ADDR_WID, 9, "ADDR_WID");
+        std_pkg::param_check(axi4l_pkg::get_axi4l_bus_width_in_bytes(axil_if.BUS_WIDTH), 4, "AXI-Lite bytes");
+    end
+
+    axi4l_peripheral #(
+        .ADDR_WID ( ADDR_WID )
+    ) i_axi4l_peripheral (
+        .axi4l_if ( axil_if ),
+        .clk,
+        .srst ( bus_srst ),
+        .wr,
+        .wr_addr,
+        .wr_data,
+        .wr_strb,
+        .wr_ack,
+        .wr_resp ( wr_resp_q ),
+        .rd,
+        .rd_addr,
+        .rd_data ( rd_data_q ),
+        .rd_ack,
+        .rd_resp ( rd_resp_q )
+    );
+
+    always_ff @(posedge clk) begin
+        if (bus_srst) begin
+            wr_ack <= 1'b0;
+            rd_ack <= 1'b0;
+        end else begin
+            wr_ack <= wr;
+            rd_ack <= rd;
+        end
+        if (wr) wr_resp_q <= wr_resp;
+        if (rd) begin
+            rd_resp_q <= rd_resp;
+            rd_data_q <= rd_data;
+        end
+    end
+
+    assign wr_word_addr = {wr_addr[ADDR_WID-1:2], 2'b00};
+    assign rd_word_addr = {rd_addr[ADDR_WID-1:2], 2'b00};
+
+    // =========================================================================
+    // Staging storage and publication state
+    // =========================================================================
+    logic [31:0] payload [WORDS];
+    logic [WORDS-1:0][3:0] written;
+    logic [31:0] length;
+    logic valid;
+    logic busy;
+    logic rejected;
+    logic failed;
+    logic [8:0] check_addr;
+    logic [8:0] published_length;
+    logic locked;
+    logic payload_wr;
+    logic payload_rd;
+    logic [6:0] wr_word;
+    logic [6:0] rd_word;
+
+    assign wr_word = 7'((wr_word_addr - OFFSET_PAYLOAD[0]) >> 2);
+    assign rd_word = 7'((rd_word_addr - OFFSET_PAYLOAD[0]) >> 2);
+
+    assign locked = valid || busy || failed;
+    assign payload_wr = wr_word_addr >= OFFSET_PAYLOAD[0]
+                     && wr_word_addr < OFFSET_PAYLOAD[0] + WORDS*4;
+    assign payload_rd = rd_word_addr >= OFFSET_PAYLOAD[0]
+                     && rd_word_addr < OFFSET_PAYLOAD[0] + WORDS*4;
+
+    always_comb begin
+        wr_resp = RESP_OKAY;
+        if (wr_word_addr == OFFSET_LENGTH || payload_wr) begin
+            if (|wr_strb && locked) wr_resp = RESP_SLVERR;
+        end else if (wr_word_addr == OFFSET_COMMAND) begin
+            if (wr_strb[0] && wr_data[7:0] != 0) begin
+                if (locked) wr_resp = RESP_SLVERR;
+                else if (wr_data[7:0] == 1) begin
+                    if (length == 0 || length > CAPACITY) wr_resp = RESP_SLVERR;
+                end else if (wr_data[7:0] != 2) wr_resp = RESP_SLVERR;
+            end
+        end else wr_resp = RESP_SLVERR;
+    end
+
+    // Payload bits need no reset: the coverage map prevents publishing old data.
+    always_ff @(posedge clk) begin
+        if (!srst && !bus_srst && wr && wr_resp == RESP_OKAY && payload_wr) begin
+            for (int lane = 0; lane < 4; lane++) begin
+                if (wr_strb[lane])
+                    payload[wr_word][lane*8 +: 8] <= wr_data[lane*8 +: 8];
+            end
+        end
+    end
+
+    always_ff @(posedge clk) begin
+        if (srst) begin
+            written <= '0;
+            length <= '0;
+            valid <= 1'b0;
+            busy <= 1'b0;
+            rejected <= 1'b0;
+            failed <= 1'b0;
+            check_addr <= '0;
+            published_length <= '0;
+        end else begin
+            if (!bus_srst && wr) begin
+                if (wr_word_addr == OFFSET_COMMAND && wr_strb[0] && wr_data[7:0] != 0
+                    && wr_resp != RESP_OKAY) rejected <= 1'b1;
+                if (wr_resp == RESP_OKAY) begin
+                    if (payload_wr) begin
+                        for (int lane = 0; lane < 4; lane++) begin
+                            if (wr_strb[lane]) written[wr_word][lane] <= 1'b1;
+                        end
+                    end else if (wr_word_addr == OFFSET_LENGTH) begin
+                        for (int lane = 0; lane < 4; lane++) begin
+                            if (wr_strb[lane]) length[lane*8 +: 8] <= wr_data[lane*8 +: 8];
+                        end
+                    end else if (wr_word_addr == OFFSET_COMMAND && wr_strb[0]) begin
+                        if (wr_data[7:0] == 1) begin
+                            busy <= 1'b1;
+                            rejected <= 1'b0;
+                            check_addr <= '0;
+                        end else if (wr_data[7:0] == 2) failed <= 1'b1;
+                    end
+                end
+            end
+            // Scan one byte per cycle; writes are blocked throughout validation.
+            if (busy) begin
+                if (!written[check_addr[8:2]][check_addr[1:0]]) begin
+                    busy <= 1'b0;
+                    rejected <= 1'b1;
+                end else if ({23'b0, check_addr} + 1 == length) begin
+                    busy <= 1'b0;
+                    valid <= 1'b1;
+                    published_length <= length[8:0];
+                end else check_addr <= check_addr + 1'b1;
+            end
+        end
+    end
+
+    // =========================================================================
+    // Firmware readback
+    // =========================================================================
+    always_comb begin
+        rd_resp = RESP_OKAY;
+        rd_data = '0;
+        case (rd_word_addr)
+            OFFSET_IDENTIFIER: rd_data = INIT_IDENTIFIER;
+            OFFSET_VERSION: rd_data = INIT_VERSION;
+            OFFSET_CAPACITY: rd_data = CAPACITY;
+            OFFSET_STATUS: rd_data = {28'b0, failed, rejected, busy, valid};
+            OFFSET_LENGTH: rd_data = length;
+            default: begin
+                if (payload_rd) begin
+                    for (int lane = 0; lane < 4; lane++) begin
+                        if (written[rd_word][lane])
+                            rd_data[lane*8 +: 8] = payload[rd_word][lane*8 +: 8];
+                    end
+                end else rd_resp = RESP_SLVERR;
+            end
+        endcase
+    end
+
+    // =========================================================================
+    // Read-only card-info provider
+    // =========================================================================
+    assign card_info_if.srst = srst;
+    assign card_info_if.vld = valid;
+    assign card_info_if.error = failed;
+    assign card_info_if.len = published_length;
+
+    always_ff @(posedge clk) begin
+        if (srst) card_info_if.rd_vld <= 1'b0;
+        else      card_info_if.rd_vld <= card_info_if.rd;
+        if (card_info_if.rd) begin
+            if (!srst && valid && card_info_if.rd_addr < published_length)
+                card_info_if.rd_data <= payload[card_info_if.rd_addr[8:2]][card_info_if.rd_addr[1:0]*8 +: 8];
+            else card_info_if.rd_data <= 8'hff;
+        end
+    end
+
+endmodule : xilinx_alveo_versal_card_info

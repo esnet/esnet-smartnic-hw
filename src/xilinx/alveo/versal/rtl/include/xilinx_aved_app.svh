@@ -153,3 +153,24 @@
     wire        smbus_0_sda_i;
     wire        smbus_0_sda_o;
     wire        smbus_0_sda_t;
+
+    // RPU card-info AXI-Lite master, 100 MHz PL domain
+    wire [31:0]  m_axi_card_info_awaddr;
+    wire [2:0]   m_axi_card_info_awprot;
+    wire         m_axi_card_info_awvalid;
+    wire         m_axi_card_info_awready;
+    wire [31:0]  m_axi_card_info_wdata;
+    wire [3:0]   m_axi_card_info_wstrb;
+    wire         m_axi_card_info_wvalid;
+    wire         m_axi_card_info_wready;
+    wire [1:0]   m_axi_card_info_bresp;
+    wire         m_axi_card_info_bvalid;
+    wire         m_axi_card_info_bready;
+    wire [31:0]  m_axi_card_info_araddr;
+    wire [2:0]   m_axi_card_info_arprot;
+    wire         m_axi_card_info_arvalid;
+    wire         m_axi_card_info_arready;
+    wire [31:0]  m_axi_card_info_rdata;
+    wire [1:0]   m_axi_card_info_rresp;
+    wire         m_axi_card_info_rvalid;
+    wire         m_axi_card_info_rready;

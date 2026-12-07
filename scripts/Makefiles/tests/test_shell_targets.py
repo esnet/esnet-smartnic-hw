@@ -68,6 +68,12 @@ class ShellTargetsTest(unittest.TestCase):
                                 if target.endswith("/.done/link"))
                     self.assertIn(reset_xdc, prerequisites(link))
                     self.assertIn("-constraints_xdc " + reset_xdc, database)
+                    app = next(p for p in export if p.endswith("_app.pdi"))
+                    image_inputs = prerequisites(app)
+                    self.assertTrue(any(p.endswith("prepare_aved.py") for p in image_inputs))
+                    self.assertTrue(any(p.endswith("patches/series") for p in image_inputs))
+                    self.assertTrue(any(p.endswith(".patch") for p in image_inputs))
+                    self.assertTrue(any(p.endswith("fw/AMC/CMakeLists.txt") for p in image_inputs))
                 else:
                     self.assertEqual(prerequisites(".shell_build_image"), ["_np_flash"])
                     self.assertRegex(database, r"(?m)^CFGMEM_SIZE := 128$")

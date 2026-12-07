@@ -6,6 +6,29 @@ module xilinx_aved_adapter (
     input  wire        rstn_pl0_100mhz,
 
     // -------------------------------------------------------------------------
+    // AVED BD — RPU card-info AXI-Lite master (100 MHz PL domain)
+    // -------------------------------------------------------------------------
+    input  wire [31:0]  m_axi_card_info_awaddr,
+    input  wire [2:0]   m_axi_card_info_awprot,
+    input  wire         m_axi_card_info_awvalid,
+    output wire         m_axi_card_info_awready,
+    input  wire [31:0]  m_axi_card_info_wdata,
+    input  wire [3:0]   m_axi_card_info_wstrb,
+    input  wire         m_axi_card_info_wvalid,
+    output wire         m_axi_card_info_wready,
+    output wire [1:0]   m_axi_card_info_bresp,
+    output wire         m_axi_card_info_bvalid,
+    input  wire         m_axi_card_info_bready,
+    input  wire [31:0]  m_axi_card_info_araddr,
+    input  wire [2:0]   m_axi_card_info_arprot,
+    input  wire         m_axi_card_info_arvalid,
+    output wire         m_axi_card_info_arready,
+    output wire [31:0]  m_axi_card_info_rdata,
+    output wire [1:0]   m_axi_card_info_rresp,
+    output wire         m_axi_card_info_rvalid,
+    input  wire         m_axi_card_info_rready,
+
+    // -------------------------------------------------------------------------
     // AVED BD — PCIE0 BAR2: 512-bit AXI4 master from NoC (→ AXI4-L → axil_if)
     // -------------------------------------------------------------------------
     input  wire         m_axi_pcie0_aclk,
@@ -163,6 +186,8 @@ module xilinx_aved_adapter (
 
     // AXI4-L controller — driven from PCIE0 BAR2 (aclk = clk_pl0_100mhz)
     axi4l_intf.controller axil_if,
+    // RPU publication controller; addresses are local to its 4 KiB window.
+    axi4l_intf.controller card_info_axil_if,
     xilinx_pci_cfg_ext_intf.controller cfg_ext_if,
 
     // DMA streams — both in the PCIE0 (QDMA) clock domain.  Buffering, the
@@ -171,6 +196,35 @@ module xilinx_aved_adapter (
     packet_intf.tx pkt_h2c,  // H2C: host-to-core; META_WID = PKT_H2C_META_WID
     packet_intf.rx pkt_c2h   // C2H: core-to-host; META_WID = PKT_C2H_META_WID
 );
+
+    // =========================================================================
+    // RPU card-info — flat AXI-Lite signals to local register interface
+    // =========================================================================
+    // The BD decodes the RPU window; select its local 4 KiB register offset.
+    axi4l_intf_from_signals i_axi4l_intf_from_signals__card_info (
+        .aclk      ( clk_pl0_100mhz ),
+        .aresetn   ( rstn_pl0_100mhz ),
+        .awaddr    ( {20'b0, m_axi_card_info_awaddr[11:0]} ),
+        .awprot    ( m_axi_card_info_awprot ),
+        .awvalid   ( m_axi_card_info_awvalid ),
+        .awready   ( m_axi_card_info_awready ),
+        .wdata     ( m_axi_card_info_wdata ),
+        .wstrb     ( m_axi_card_info_wstrb ),
+        .wvalid    ( m_axi_card_info_wvalid ),
+        .wready    ( m_axi_card_info_wready ),
+        .bresp     ( m_axi_card_info_bresp ),
+        .bvalid    ( m_axi_card_info_bvalid ),
+        .bready    ( m_axi_card_info_bready ),
+        .araddr    ( {20'b0, m_axi_card_info_araddr[11:0]} ),
+        .arprot    ( m_axi_card_info_arprot ),
+        .arvalid   ( m_axi_card_info_arvalid ),
+        .arready   ( m_axi_card_info_arready ),
+        .rdata     ( m_axi_card_info_rdata ),
+        .rresp     ( m_axi_card_info_rresp ),
+        .rvalid    ( m_axi_card_info_rvalid ),
+        .rready    ( m_axi_card_info_rready ),
+        .axi4l_if  ( card_info_axil_if )
+    );
 
     // =========================================================================
     // PCIE0 BAR2 — AXI4 (512-bit) → AXI4-L → axil_if

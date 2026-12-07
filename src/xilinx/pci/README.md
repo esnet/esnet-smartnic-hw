@@ -34,7 +34,9 @@ make -C src/xilinx/pci/tests/xilinx_pci_vpd_cfg_ext ONS_VPD=1
 ```
 
 The default tests use `xilinx_pci_vpd` and the CMS model. `ONS_VPD=1` selects
-both the ONS bridge and image builder. The suites exercise byte enables,
+both the ONS bridge and image builder, using the CMS fetch component and model
+as the card-info fixture. Both image builders emit length-delimited text.
+The suites exercise byte enables,
 function isolation, unsupported functions, burst writes, concurrent reads
 and reset recovery.
 
@@ -48,6 +50,15 @@ and the product ID are supplied through parameters. Card-specific records
 include flash/CMS register offsets (`VF`, `VC`), card name (`PN`), serial number
 (`SN`) and controller version (`RM`).
 External writes are ignored; out-of-range byte reads return `0xff`.
+
+The product ID and textual keyword values are length-delimited, without an
+appended NUL terminator. Static text uses its parameter-derived byte length.
+For card-specific records the formatter inspects the value from the end and
+excludes all trailing NULs before checking output capacity and writing its
+length and bytes. The source TLV length and offsets are unchanged. Values
+without a trailing NUL are copied in full; internal NULs, spaces and other
+non-NUL bytes are preserved. An all-NUL value emits a zero-length keyword.
+Checksum (`RV`) padding remains binary zero-filled data.
 
 `CLK_FREQ_HZ` must match the interface clock and be a positive multiple of
 1000 Hz (default 50 MHz). Both elapsed initialization time and the watchdog
@@ -95,4 +106,13 @@ Run the image and initialization suites with:
 ```sh
 make -C src/xilinx/pci/tests/xilinx_pci_vpd
 make -C src/xilinx/pci/tests/xilinx_pci_vpd_init
+```
+
+The independent ONS image builder has direct cache/formatter tests for source
+TLV preservation, trailing-NUL removal, empty values, delayed responses,
+checksums, static fallback and its 128-byte output-capacity boundary:
+
+```sh
+make -C src/xilinx/pci/ons/tests/system_config_vpd
+make -C src/xilinx/pci/ons/build/system_config_vpd
 ```

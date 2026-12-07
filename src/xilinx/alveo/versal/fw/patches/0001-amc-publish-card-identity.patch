@@ -1,0 +1,604 @@
+diff --git a/fw/AMC/CMakeLists.txt b/fw/AMC/CMakeLists.txt
+index fc5d789..546492d 100755
+--- a/fw/AMC/CMakeLists.txt
++++ b/fw/AMC/CMakeLists.txt
+@@ -12,6 +12,7 @@ if( TEST_ENABLE )
+     add_subdirectory( ./ext/CMocka )
+     add_subdirectory( ./src/test )
+     add_subdirectory( ./src/apps/in_band/test )
++    add_subdirectory( ./src/apps/card_info/test )
+     add_subdirectory( ./src/osal/src/test/unittest )
+     add_subdirectory( ./src/proxy_drivers/apc/test )
+     add_subdirectory( ./src/proxy_drivers/axc/test )
+@@ -190,6 +191,7 @@ else()
+     include_directories(src/proxy_drivers/bmc/mctp)
+     include_directories(src/proxy_drivers/bmc/pldm)
+     include_directories(src/apps/asdm)
++    include_directories(src/apps/card_info)
+     include_directories(src/apps/in_band)
+     include_directories(src/apps/out_of_band)
+     include_directories(src/apps/bim)
+@@ -270,6 +272,7 @@ else()
+                 src/proxy_drivers/bmc/pldm/pldm_pdr.c
+                 src/proxy_drivers/bmc/pldm/pldm_processor.c
+                 src/apps/asdm/asdm.c
++                src/apps/card_info/card_info_publish.c
+                 src/apps/in_band/in_band_telemetry.c
+                 src/apps/out_of_band/out_of_band_telemetry.c
+                 src/apps/bim/bim.c
+diff --git a/fw/AMC/src/apps/asdm/asdm.c b/fw/AMC/src/apps/asdm/asdm.c
+index 9267325..17e80a2 100755
+--- a/fw/AMC/src/apps/asdm/asdm.c
++++ b/fw/AMC/src/apps/asdm/asdm.c
+@@ -18,6 +18,7 @@
+ #include "pll.h"
+ #include "amc_cfg.h"
+ #include "asdm.h"
++#include "card_info_publish.h"
+ 
+ /* profile */
+ #include "profile_hal.h"
+@@ -1680,9 +1681,18 @@ static int iInitAsdm( uint8_t ucNumSensors )
+                     if( OK == iStatus )
+                     {
+                         pxThis->pxSensorList[ iRepoIndex ].ucNumFound = BOARD_INFO_NUM_RECORDS;
++                        /* Publication is independent of management-service initialization. */
++                        ( void ) iCARD_INFO_Publish(
++                            pxThis->pxBoardInfo->xProductName.pucBytesValue,
++                            pxThis->pxBoardInfo->xProductName.ucLength,
++                            pxThis->pxBoardInfo->xBoardRev.pucBytesValue,
++                            pxThis->pxBoardInfo->xBoardRev.ucLength,
++                            pxThis->pxBoardInfo->xBoardSerial.pucBytesValue,
++                            pxThis->pxBoardInfo->xBoardSerial.ucLength );
+                     }
+                     else
+                     {
++                        ( void ) iCARD_INFO_ReportFailure();
+                         /* To deal with invalid board info data -
+                            force the rest of the ASDM to be populated */
+                         pxThis->pxSensorList[ iRepoIndex ].ucNumFound = 0;
+diff --git a/fw/AMC/src/apps/card_info/README.md b/fw/AMC/src/apps/card_info/README.md
+new file mode 100644
+index 0000000..fe3e390
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/README.md
+@@ -0,0 +1,44 @@
++# Card-info publication
++
++`iCARD_INFO_Publish` publishes ASDM's cached product name, board revision and
++serial number into an RPU AXI-Lite card-info cache. It runs after board-info
++collection and does not perform EEPROM accesses. Publication errors are logged
++without changing ASDM initialization results.
++
++The V80 profile enables publication when the BSP defines
++`XPAR_M_AXI_CARD_INFO_BASEADDR`. Without that definition, publication and
++failure-reporting calls are no-ops. The hardware address is generated from the
++XSA; there is no hardcoded peripheral address in the publisher.
++
++The publisher checks the `CINF` identifier, protocol version 1 and 511-byte
++capacity. It writes little-endian payload words and the byte length, completes
++staging writes with a data synchronization barrier, then requests publication.
++It polls completion at most 20 times, sleeping one millisecond between busy
++responses. A timeout, rejected publication or incompatible peripheral returns
++an error. A valid cache is preserved across firmware restarts; a terminally
++failed cache is left untouched until hardware initialization reset.
++
++Identity uses two TLVs, each with an eight-bit key, an eight-bit length including
++the terminating NUL, and printable ASCII text:
++
++| Key | Value | VPD record |
++|-----|-------|------------|
++| `0x27` | Product name plus nonempty board revision, joined by one space | `PN` |
++| `0x21` | Board serial number | `SN` |
++
++Trailing spaces, NULs and `0xff` padding are removed. Name and serial must be
++nonempty; revision is optional. Invalid text or oversized records report
++terminal acquisition failure. `iCARD_INFO_ReportFailure` reports board-info
++collection failure when the cache is available and unpublished. The VPD
++consumer controls its own startup deadline and static fallback independently.
++
++The host tests exercise serialization, MMIO ordering, maximum payload length,
++restart retention, protocol mismatch, rejection, timeout, invalid identity,
++explicit acquisition failure and hardware without the peripheral. Run them
++without a BSP or Xilinx tools:
++
++```sh
++cmake -S src/apps/card_info/test -B /tmp/card-info-test
++cmake --build /tmp/card-info-test
++ctest --test-dir /tmp/card-info-test --output-on-failure
++```
+diff --git a/fw/AMC/src/apps/card_info/card_info_publish.c b/fw/AMC/src/apps/card_info/card_info_publish.c
+new file mode 100644
+index 0000000..e437ebe
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/card_info_publish.c
+@@ -0,0 +1,236 @@
++/**
++ * SPDX-License-Identifier: MIT
++ *
++ * Publish cached identity independently of the management-service transport.
++ */
++#include "card_info_publish.h"
++#include "standard.h"
++#include "profile_hal.h"
++
++#ifdef HAL_CARD_INFO_BASE_ADDR
++#include "osal.h"
++#include "pll.h"
++
++/******************************************************************************/
++/* Cache protocol                                                             */
++/******************************************************************************/
++#define CARD_INFO_NAME          "CARD_INFO"
++#define CACHE_IDENTIFIER        ( 0x43494e46U )
++#define CACHE_VERSION           ( 1U )
++#define CACHE_CAPACITY          ( 511U )
++#define REG_IDENTIFIER          ( 0x000U )
++#define REG_VERSION             ( 0x004U )
++#define REG_CAPACITY            ( 0x008U )
++#define REG_STATUS              ( 0x00cU )
++#define REG_LENGTH              ( 0x010U )
++#define REG_COMMAND             ( 0x014U )
++#define REG_PAYLOAD             ( 0x100U )
++#define STATUS_VALID            ( 1U << 0 )
++#define STATUS_BUSY             ( 1U << 1 )
++#define STATUS_FAILED           ( 1U << 3 )
++#define COMMAND_PUBLISH         ( 1U )
++#define COMMAND_FAIL            ( 2U )
++#define POLL_LIMIT              ( 20U )
++#define TLV_NAME                ( 0x27U )
++#define TLV_SERIAL              ( 0x21U )
++
++static uint32_t ulRead( uint32_t ulOffset )
++{
++    return HAL_IO_READ32_NO_FLUSH( HAL_CARD_INFO_BASE_ADDR + ulOffset );
++}
++
++static void vWrite( uint32_t ulOffset, uint32_t ulValue )
++{
++    HAL_IO_WRITE32_NO_FLUSH( ulValue, HAL_CARD_INFO_BASE_ADDR + ulOffset );
++}
++
++/* The coverage scan takes at most 511 clocks at 100 MHz. The bounded wait
++ * also handles firmware restarting while an earlier publication is busy.
++ */
++static int iWaitIdle( uint32_t *pulStatus )
++{
++    unsigned int uiPoll;
++    for( uiPoll = 0; uiPoll < POLL_LIMIT; ++uiPoll )
++    {
++        *pulStatus = ulRead( REG_STATUS );
++        if( 0 == ( *pulStatus & STATUS_BUSY ) )
++        {
++            return OK;
++        }
++        if( ( uiPoll + 1U < POLL_LIMIT ) && ( OK != iOSAL_Task_SleepMs( 1 ) ) )
++        {
++            break;
++        }
++    }
++    PLL_ERR( CARD_INFO_NAME, "Cache publication timed out\r\n" );
++    return ERROR;
++}
++
++static int iPrepare( uint32_t *pulStatus )
++{
++    if( ( CACHE_IDENTIFIER != ulRead( REG_IDENTIFIER ) ) ||
++        ( CACHE_VERSION != ulRead( REG_VERSION ) ) ||
++        ( CACHE_CAPACITY != ulRead( REG_CAPACITY ) ) )
++    {
++        PLL_ERR( CARD_INFO_NAME, "Unsupported cache protocol\r\n" );
++        return ERROR;
++    }
++    if( OK != iWaitIdle( pulStatus ) )
++    {
++        return ERROR;
++    }
++    if( 0 != ( *pulStatus & STATUS_FAILED ) )
++    {
++        PLL_ERR( CARD_INFO_NAME, "Cache has terminal acquisition failure\r\n" );
++        return ERROR;
++    }
++    return OK;
++}
++
++static int iTrim( const uint8_t *pucText, size_t *pxLength )
++{
++    size_t xIndex;
++    if( ( NULL == pucText ) && ( 0 != *pxLength ) )
++    {
++        return ERROR;
++    }
++    /* Bound all processing even if the caller supplies an invalid length. */
++    if( *pxLength > 254U )
++    {
++        return ERROR;
++    }
++    while( ( 0 != *pxLength ) &&
++           ( ( 0 == pucText[ *pxLength - 1U ] ) ||
++             ( ' ' == pucText[ *pxLength - 1U ] ) ||
++             ( 0xff == pucText[ *pxLength - 1U ] ) ) )
++    {
++        --*pxLength;
++    }
++    for( xIndex = 0; xIndex < *pxLength; ++xIndex )
++    {
++        if( ( pucText[ xIndex ] < 0x20 ) || ( pucText[ xIndex ] > 0x7e ) )
++        {
++            return ERROR;
++        }
++    }
++    return OK;
++}
++
++static int iFail( void )
++{
++    vWrite( REG_COMMAND, COMMAND_FAIL );
++    HAL_CARD_INFO_WRITE_BARRIER();
++    PLL_ERR( CARD_INFO_NAME, "Card identity unavailable\r\n" );
++    return ( 0 != ( ulRead( REG_STATUS ) & STATUS_FAILED ) ) ? OK : ERROR;
++}
++
++int iCARD_INFO_ReportFailure( void )
++{
++    uint32_t ulStatus;
++    if( OK != iPrepare( &ulStatus ) )
++    {
++        return ERROR;
++    }
++    return ( 0 != ( ulStatus & STATUS_VALID ) ) ? OK : iFail();
++}
++
++/******************************************************************************/
++/* Identity serialization and publication                                      */
++/******************************************************************************/
++int iCARD_INFO_Publish( const uint8_t *pucName, size_t xNameLength,
++                       const uint8_t *pucRevision, size_t xRevisionLength,
++                       const uint8_t *pucSerial, size_t xSerialLength )
++{
++    uint8_t pucPayload[ CACHE_CAPACITY ];
++    size_t xLength = 0;
++    size_t xOffset;
++    size_t xProductLength;
++    uint32_t ulStatus;
++
++    if( OK != iPrepare( &ulStatus ) )
++    {
++        return ERROR;
++    }
++    if( 0 != ( ulStatus & STATUS_VALID ) )
++    {
++        PLL_INF( CARD_INFO_NAME, "Keeping published card identity\r\n" );
++        return OK;
++    }
++    if( ( OK != iTrim( pucName, &xNameLength ) ) ||
++        ( OK != iTrim( pucRevision, &xRevisionLength ) ) ||
++        ( OK != iTrim( pucSerial, &xSerialLength ) ) ||
++        ( 0 == xNameLength ) || ( 0 == xSerialLength ) )
++    {
++        ( void ) iFail();
++        return ERROR;
++    }
++    xProductLength = xNameLength + ( xRevisionLength ? 1U + xRevisionLength : 0U );
++    /* Each TLV length includes the terminator and must fit in one byte. */
++    if( ( xProductLength > 254U ) ||
++        ( xProductLength + xSerialLength + 6U > sizeof( pucPayload ) ) )
++    {
++        ( void ) iFail();
++        return ERROR;
++    }
++    pucPayload[ xLength++ ] = TLV_NAME;
++    pucPayload[ xLength++ ] = ( uint8_t )( xProductLength + 1U );
++    memcpy( &pucPayload[ xLength ], pucName, xNameLength );
++    xLength += xNameLength;
++    if( 0 != xRevisionLength )
++    {
++        pucPayload[ xLength++ ] = ' ';
++        memcpy( &pucPayload[ xLength ], pucRevision, xRevisionLength );
++        xLength += xRevisionLength;
++    }
++    pucPayload[ xLength++ ] = 0;
++    pucPayload[ xLength++ ] = TLV_SERIAL;
++    pucPayload[ xLength++ ] = ( uint8_t )( xSerialLength + 1U );
++    memcpy( &pucPayload[ xLength ], pucSerial, xSerialLength );
++    xLength += xSerialLength;
++    pucPayload[ xLength++ ] = 0;
++
++    for( xOffset = 0; xOffset < xLength; xOffset += 4U )
++    {
++        unsigned int uiByte;
++        uint32_t ulWord = 0;
++        for( uiByte = 0; ( uiByte < 4U ) && ( xOffset + uiByte < xLength ); ++uiByte )
++        {
++            ulWord |= ( uint32_t ) pucPayload[ xOffset + uiByte ] << ( 8U * uiByte );
++        }
++        vWrite( REG_PAYLOAD + ( uint32_t ) xOffset, ulWord );
++    }
++    vWrite( REG_LENGTH, ( uint32_t ) xLength );
++    /* PL is strongly ordered in the R5 MPU map. Complete staging writes
++     * before requesting publication; polling then confirms completion.
++     */
++    HAL_CARD_INFO_WRITE_BARRIER();
++    vWrite( REG_COMMAND, COMMAND_PUBLISH );
++    HAL_CARD_INFO_WRITE_BARRIER();
++    if( ( OK != iWaitIdle( &ulStatus ) ) || ( 0 == ( ulStatus & STATUS_VALID ) ) )
++    {
++        PLL_ERR( CARD_INFO_NAME, "Cache rejected card identity\r\n" );
++        return ERROR;
++    }
++    PLL_INF( CARD_INFO_NAME, "Published PN/SN (%u bytes)\r\n", ( unsigned int ) xLength );
++    return OK;
++}
++#else
++/* Publication calls are no-ops when the hardware has no cache peripheral. */
++int iCARD_INFO_Publish( const uint8_t *pucName, size_t xNameLength,
++                       const uint8_t *pucRevision, size_t xRevisionLength,
++                       const uint8_t *pucSerial, size_t xSerialLength )
++{
++    UNUSED( pucName );
++    UNUSED( xNameLength );
++    UNUSED( pucRevision );
++    UNUSED( xRevisionLength );
++    UNUSED( pucSerial );
++    UNUSED( xSerialLength );
++    return OK;
++}
++
++int iCARD_INFO_ReportFailure( void )
++{
++    return OK;
++}
++#endif /* HAL_CARD_INFO_BASE_ADDR */
+diff --git a/fw/AMC/src/apps/card_info/card_info_publish.h b/fw/AMC/src/apps/card_info/card_info_publish.h
+new file mode 100644
+index 0000000..d64e9b2
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/card_info_publish.h
+@@ -0,0 +1,25 @@
++/**
++ * SPDX-License-Identifier: MIT
++ *
++ * Card identity publication to the RPU AXI-Lite cache.
++ */
++#ifndef CARD_INFO_PUBLISH_H
++#define CARD_INFO_PUBLISH_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++/* Publish cached product name/revision (PN) and serial (SN).
++ * Input lengths bound the readable buffers; trailing NUL, space and 0xff
++ * padding is removed. Name and serial must contain printable ASCII text.
++ * Returns 0 on success or when disabled, -1 on failure. An existing valid
++ * publication is preserved. Calls are serialized by the ASDM initialization.
++ */
++int iCARD_INFO_Publish( const uint8_t *pucName, size_t xNameLength,
++                       const uint8_t *pucRevision, size_t xRevisionLength,
++                       const uint8_t *pucSerial, size_t xSerialLength );
++
++/* Report terminal acquisition failure without changing an existing image. */
++int iCARD_INFO_ReportFailure( void );
++
++#endif /* CARD_INFO_PUBLISH_H */
+diff --git a/fw/AMC/src/apps/card_info/test/CMakeLists.txt b/fw/AMC/src/apps/card_info/test/CMakeLists.txt
+new file mode 100644
+index 0000000..86c8d2d
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/test/CMakeLists.txt
+@@ -0,0 +1,12 @@
++cmake_minimum_required(VERSION 3.5)
++project(card_info_publish_test C)
++enable_testing()
++foreach(mode enabled disabled)
++    add_executable(card_info_${mode} card_info_publish_test.c ../card_info_publish.c)
++    target_include_directories(card_info_${mode} PRIVATE mocks .. ../../../common/include)
++    target_compile_options(card_info_${mode} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
++    if(mode STREQUAL "enabled")
++        target_compile_definitions(card_info_${mode} PRIVATE CARD_INFO_TEST_ENABLED)
++    endif()
++    add_test(NAME card_info_${mode} COMMAND card_info_${mode})
++endforeach()
+diff --git a/fw/AMC/src/apps/card_info/test/card_info_publish_test.c b/fw/AMC/src/apps/card_info/test/card_info_publish_test.c
+new file mode 100644
+index 0000000..242096f
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/test/card_info_publish_test.c
+@@ -0,0 +1,146 @@
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#include "card_info_publish.h"
++#include "profile_hal.h"
++
++#ifdef CARD_INFO_TEST_ENABLED
++static uint32_t regs[192];
++static unsigned writes, sleeps, barriers, busy_reads;
++static int stuck, reject, sleep_error;
++static const uint8_t name[] = "V80  ";
++static const uint8_t rev[] = {'A', '1', 0, 0xff};
++static const uint8_t serial[] = "SN123 ";
++
++static void reset(void)
++{
++    memset(regs, 0, sizeof(regs));
++    regs[0] = 0x43494e46U;
++    regs[1] = 1;
++    regs[2] = 511;
++    writes = sleeps = barriers = busy_reads = 0;
++    stuck = reject = sleep_error = 0;
++}
++
++uint32_t test_read(uint32_t address)
++{
++    unsigned offset = address - HAL_CARD_INFO_BASE_ADDR;
++    assert(offset < sizeof(regs) && offset % 4 == 0);
++    if(offset == 12 && regs[3] == 2 && !stuck)
++    {
++        if(busy_reads++ > 1)
++            regs[3] = reject ? 4 : 1;
++    }
++    return regs[offset / 4];
++}
++
++void test_write(uint32_t address, uint32_t value)
++{
++    unsigned offset = address - HAL_CARD_INFO_BASE_ADDR;
++    assert(offset < sizeof(regs) && offset % 4 == 0);
++    assert(regs[3] != 1 && regs[3] != 8 && regs[3] != 2);
++    writes++;
++    if(offset == 20)
++    {
++        assert(barriers > 0 || value == 2);
++        assert(value == 1 || value == 2);
++        regs[3] = value == 1 ? 2 : 8;
++    }
++    else
++        regs[offset / 4] = value;
++}
++
++void test_barrier(void) { barriers++; }
++int iOSAL_Task_SleepMs(uint32_t delay)
++{
++    assert(delay == 1);
++    sleeps++;
++    return sleep_error ? -1 : 0;
++}
++
++static int publish(void)
++{
++    return iCARD_INFO_Publish(name, sizeof(name), rev, sizeof(rev), serial, sizeof(serial));
++}
++
++int main(void)
++{
++    static const uint8_t expected[] = {0x27, 7, 'V','8','0',' ','A','1',0,
++                                       0x21, 6, 'S','N','1','2','3',0};
++    unsigned i;
++    reset();
++    assert(publish() == 0);
++    assert(regs[3] == 1 && regs[4] == sizeof(expected));
++    assert(barriers == 2 && sleeps == 2);
++    for(i = 0; i < sizeof(expected); ++i)
++        assert(((regs[64 + i / 4] >> (8 * (i % 4))) & 255) == expected[i]);
++    assert((regs[68] >> 8) == 0); /* zero padding after the final byte */
++
++    /* Warm restart never mutates a valid or terminal cache. */
++    writes = 0;
++    assert(publish() == 0 && writes == 0);
++    assert(iCARD_INFO_ReportFailure() == 0 && writes == 0);
++    reset(); regs[3] = 8;
++    assert(publish() == -1 && writes == 0);
++    reset(); regs[3] = 2;
++    assert(publish() == 0 && writes == 0 && sleeps == 2);
++
++    /* Every protocol mismatch must be read-only. */
++    for(i = 0; i < 3; ++i)
++    {
++        reset(); regs[i] ^= 1;
++        assert(publish() == -1 && writes == 0);
++        assert(iCARD_INFO_ReportFailure() == -1 && writes == 0);
++    }
++    reset(); regs[3] = 2; stuck = 1;
++    assert(publish() == -1 && writes == 0 && sleeps == 19);
++    reset(); regs[3] = 2; stuck = sleep_error = 1;
++    assert(publish() == -1 && writes == 0 && sleeps == 1);
++    reset(); stuck = 1;
++    assert(publish() == -1 && sleeps == 19);
++    reset(); reject = 1;
++    assert(publish() == -1 && regs[3] == 4);
++    /* A rejected scan can be repaired and retried. */
++    reject = 0; busy_reads = 0;
++    assert(publish() == 0);
++    reset();
++    assert(iCARD_INFO_ReportFailure() == 0 && regs[3] == 8 && writes == 1);
++
++    /* Required fields, printable text, and length/space bounds. */
++    reset();
++    assert(iCARD_INFO_Publish(NULL, 1, NULL, 0, serial, sizeof(serial)) == -1);
++    assert(regs[3] == 8 && writes == 1);
++    reset();
++    assert(iCARD_INFO_Publish(name, 0, NULL, 0, serial, sizeof(serial)) == -1);
++    reset();
++    assert(iCARD_INFO_Publish(name, sizeof(name), NULL, 0, NULL, 0) == -1);
++    reset();
++    assert(iCARD_INFO_Publish((const uint8_t *)"A\0B", 3, NULL, 0, serial, 5) == -1);
++    reset();
++    assert(iCARD_INFO_Publish(name, 255, NULL, 0, serial, 5) == -1);
++    reset();
++    assert(iCARD_INFO_Publish(name, sizeof(name), NULL, 0, serial, sizeof(serial)) == 0);
++    assert((regs[64] & 0xffff) == 0x0427); /* V80 plus NUL */
++    {
++        uint8_t long_text[254];
++        memset(long_text, 'X', sizeof(long_text));
++        reset();
++        assert(iCARD_INFO_Publish(long_text, 254, rev, 2, serial, 5) == -1);
++        reset();
++        assert(iCARD_INFO_Publish(long_text, 254, NULL, 0, long_text, 254) == -1);
++        reset();
++        assert(iCARD_INFO_Publish(long_text, 254, NULL, 0, long_text, 251) == 0);
++        assert(regs[4] == 511); /* maximum payload; final physical byte is padding */
++    }
++    puts("card-info serialization/publication tests passed");
++    return 0;
++}
++#else
++int main(void)
++{
++    assert(iCARD_INFO_Publish(NULL, 999, NULL, 999, NULL, 999) == 0);
++    assert(iCARD_INFO_ReportFailure() == 0);
++    puts("card-info disabled-hardware tests passed");
++    return 0;
++}
++#endif
+diff --git a/fw/AMC/src/apps/card_info/test/mocks/osal.h b/fw/AMC/src/apps/card_info/test/mocks/osal.h
+new file mode 100644
+index 0000000..07fc687
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/test/mocks/osal.h
+@@ -0,0 +1,2 @@
++#include <stdint.h>
++int iOSAL_Task_SleepMs(uint32_t delay);
+diff --git a/fw/AMC/src/apps/card_info/test/mocks/pll.h b/fw/AMC/src/apps/card_info/test/mocks/pll.h
+new file mode 100644
+index 0000000..cc74750
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/test/mocks/pll.h
+@@ -0,0 +1,2 @@
++#define PLL_INF(...) do { } while(0)
++#define PLL_ERR(...) do { } while(0)
+diff --git a/fw/AMC/src/apps/card_info/test/mocks/profile_hal.h b/fw/AMC/src/apps/card_info/test/mocks/profile_hal.h
+new file mode 100644
+index 0000000..551d8ec
+--- /dev/null
++++ b/fw/AMC/src/apps/card_info/test/mocks/profile_hal.h
+@@ -0,0 +1,13 @@
++#ifndef CARD_INFO_TEST_HAL_H
++#define CARD_INFO_TEST_HAL_H
++#include <stdint.h>
++#ifdef CARD_INFO_TEST_ENABLED
++#define HAL_CARD_INFO_BASE_ADDR 0x80045000U
++uint32_t test_read(uint32_t address);
++void test_write(uint32_t address, uint32_t value);
++void test_barrier(void);
++#define HAL_IO_READ32_NO_FLUSH(address) test_read(address)
++#define HAL_IO_WRITE32_NO_FLUSH(value, address) test_write(address, value)
++#define HAL_CARD_INFO_WRITE_BARRIER() test_barrier()
++#endif
++#endif
+diff --git a/fw/AMC/src/profiles/v80/profile_hal.h b/fw/AMC/src/profiles/v80/profile_hal.h
+index 2181896..1a6813b 100755
+--- a/fw/AMC/src/profiles/v80/profile_hal.h
++++ b/fw/AMC/src/profiles/v80/profile_hal.h
+@@ -92,6 +92,12 @@
+ #define HAL_OSPI_0_DEVICE_ID              ( XPAR_OSPI_BASEADDR )
+ #define HAL_PSV_PMC_GLOBAL_0_AXI_BASEADDR ( XPAR_PSV_PMC_GLOBAL_0_BASEADDR )
+ 
++/* Optional RPU card-info publication peripheral. */
++#ifdef XPAR_M_AXI_CARD_INFO_BASEADDR
++#define HAL_CARD_INFO_BASE_ADDR         ( XPAR_M_AXI_CARD_INFO_BASEADDR )
++#define HAL_CARD_INFO_WRITE_BARRIER()   dsb()
++#endif
++
+ /* FAL */
+ /* GCQ */
+ #ifndef HAL_IO_WRITE32

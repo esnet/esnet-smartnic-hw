@@ -2,7 +2,7 @@
 # Build firmware and generate final flashable PDI for ESnet SmartNIC Versal.
 #
 # Stages the completed hardware build outputs (PDI + XSA) into the AVED
-# reference design directory, strips the hardware synthesis step from the
+# build-local reference design copy, strips the hardware synthesis step from the
 # AVED build_all.sh script, runs the remaining steps (firmware build, FPT
 # generation, bootgen, FPT+PDI merge), and copies the results back to the
 # hardware output directory.
@@ -55,12 +55,16 @@ done
 PROJECT_ROOT=$(realpath "${PROJECT_ROOT}")
 OUTPUT_DIR=$(realpath "${OUTPUT_DIR}")
 
-AVED_HW_DIR="${PROJECT_ROOT}/src/xilinx/aved/hw/${AVED_BASE_DESIGN}"
+AVED_SOURCE_ROOT="${PROJECT_ROOT}/src/xilinx/aved"
+AVED_BUILD_ROOT="${OUTPUT_DIR}/aved"
+AVED_PATCH_DIR="${PROJECT_ROOT}/src/xilinx/alveo/versal/fw/patches"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+AVED_HW_DIR="${AVED_BUILD_ROOT}/hw/${AVED_BASE_DESIGN}"
 BUILD_ALL="${AVED_HW_DIR}/build_all.sh"
 
 # --- Validate prerequisites ---
-[[ -d "${AVED_HW_DIR}" ]]  || die "AVED HW directory not found: ${AVED_HW_DIR}"
-[[ -f "${BUILD_ALL}" ]]    || die "AVED build_all.sh not found: ${BUILD_ALL}"
+[[ -f "${AVED_SOURCE_ROOT}/hw/${AVED_BASE_DESIGN}/build_all.sh" ]] \
+    || die "AVED build_all.sh not found for ${AVED_BASE_DESIGN}"
 [[ -f "${OUTPUT_DIR}/${TOP}.pdi" ]] || die "HW PDI not found: ${OUTPUT_DIR}/${TOP}.pdi"
 [[ -f "${OUTPUT_DIR}/${TOP}.xsa" ]] || die "HW XSA not found: ${OUTPUT_DIR}/${TOP}.xsa"
 
@@ -72,6 +76,14 @@ echo "  AVED design   : ${AVED_BASE_DESIGN}"
 echo "  Top module    : ${TOP}"
 echo "  Build ID      : ${BUILD_ID:-<not set>}"
 echo "============================================================"
+
+# ============================================================
+# Export upstream sources and apply the firmware patch series
+# ============================================================
+banner "Preparing patched AVED firmware sources..."
+python3 "${SCRIPT_DIR}/prepare_aved.py" \
+    --source "${AVED_SOURCE_ROOT}" --output "${AVED_BUILD_ROOT}" \
+    --patches "${AVED_PATCH_DIR}" --design "${AVED_BASE_DESIGN}"
 
 # ============================================================
 # Stage HW outputs into the AVED directory structure
@@ -176,7 +188,9 @@ export PATH="${ARMR5_BIN}:${PATH}"
 banner "Running firmware build and PDI generation..."
 
 cd "${AVED_HW_DIR}"
-./build_all_no_hw.sh
+# Version generation reads the upstream AVED identity; patch hashes are recorded
+# separately in aved/.esnet-aved-stage.json. No Git checkout is needed in staging.
+GIT_DIR=$(git -C "${AVED_SOURCE_ROOT}" rev-parse --absolute-git-dir) ./build_all_no_hw.sh
 
 # ============================================================
 # Copy results back to the output directory

@@ -6,6 +6,7 @@ module xilinx_aved_adapter_unit_test;
     import axi4_pkg::*;
     import axi4l_pkg::*;
     import xilinx_pci_verif_pkg::*;
+    import xilinx_alveo_versal_card_info_reg_pkg::*;
 
     string name = "xilinx_aved_adapter_ut";
     svunit_testcase svunit_ut;
@@ -72,6 +73,13 @@ module xilinx_aved_adapter_unit_test;
     // Shell and core interfaces
     // =========================================================================
     axi4l_intf axil_app_if ();
+    axi4l_intf card_info_axil_if ();
+    localparam bit [31:0] RPU_CARD_INFO_BASE = 32'h80045000;
+    axi4l_intf rpu_axil_if ();
+    assign rpu_axil_if.aclk = clk_pl0_100mhz;
+    assign rpu_axil_if.aresetn = rstn_pl0_100mhz;
+    axi4l_verif_pkg::axi4l_reg_agent #() card_info_agent;
+
     shell_intf shell_if ();
     xilinx_pci_cfg_ext_intf cfg_host_if (.clk(m_axi_pcie0_aclk));
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(m_axi_pcie0_aclk));
@@ -100,6 +108,27 @@ module xilinx_aved_adapter_unit_test;
     //   -> xilinx_alveo_versal_shell -> shell_if -> core
     // =========================================================================
     xilinx_aved_adapter DUT_adapter (
+        // RPU publication master uses the full firmware-visible address.
+        .card_info_axil_if,
+        .m_axi_card_info_awaddr  ( rpu_axil_if.awaddr ),
+        .m_axi_card_info_awprot  ( rpu_axil_if.awprot ),
+        .m_axi_card_info_awvalid ( rpu_axil_if.awvalid ),
+        .m_axi_card_info_awready ( rpu_axil_if.awready ),
+        .m_axi_card_info_wdata   ( rpu_axil_if.wdata ),
+        .m_axi_card_info_wstrb   ( rpu_axil_if.wstrb ),
+        .m_axi_card_info_wvalid  ( rpu_axil_if.wvalid ),
+        .m_axi_card_info_wready  ( rpu_axil_if.wready ),
+        .m_axi_card_info_bresp   ( rpu_axil_if.bresp ),
+        .m_axi_card_info_bvalid  ( rpu_axil_if.bvalid ),
+        .m_axi_card_info_bready  ( rpu_axil_if.bready ),
+        .m_axi_card_info_araddr  ( rpu_axil_if.araddr ),
+        .m_axi_card_info_arprot  ( rpu_axil_if.arprot ),
+        .m_axi_card_info_arvalid ( rpu_axil_if.arvalid ),
+        .m_axi_card_info_arready ( rpu_axil_if.arready ),
+        .m_axi_card_info_rdata   ( rpu_axil_if.rdata ),
+        .m_axi_card_info_rresp   ( rpu_axil_if.rresp ),
+        .m_axi_card_info_rvalid  ( rpu_axil_if.rvalid ),
+        .m_axi_card_info_rready  ( rpu_axil_if.rready ),
         .cfg_ext_if,
         .pcie0_cfg_ext_read_received     ( cfg_host_if.req && !cfg_host_if.wr_rd_n ),
         .pcie0_cfg_ext_write_received    ( cfg_host_if.req && cfg_host_if.wr_rd_n ),
@@ -245,6 +274,7 @@ module xilinx_aved_adapter_unit_test;
         .BUILD_ID       ( 123 )
     ) DUT_shell (
         .cfg_ext_if,
+        .card_info_axil_if,
         .sys_clk_100mhz ( clk_pl0_100mhz ),
         .pci_rstn_in    ( pci_rstn_in ),
         .pci_rstn       ( pci_rstn    ),
@@ -275,6 +305,8 @@ module xilinx_aved_adapter_unit_test;
     // =========================================================================
     function void build();
         svunit_ut = new(name);
+        card_info_agent = new("RPU", 1000, 1000);
+        card_info_agent.axil_vif = rpu_axil_if;
         agent = new();
         agent.axi4_vif = pcie0_axi4_if;
         cfg_agent = new();
@@ -291,15 +323,18 @@ module xilinx_aved_adapter_unit_test;
     task setup();
         svunit_ut.setup();
         agent.idle();
+        card_info_agent.idle();
         cfg_agent.idle();
         cfg_function_hi = 0;
         rstn_pl0_100mhz    = 1'b0;
         m_axi_pcie0_aresetn = 1'b0;
         repeat (8) @(posedge clk_pl0_100mhz);
         rstn_pl0_100mhz    = 1'b1;
-        m_axi_pcie0_aresetn = 1'b1;
-        // Allow free-running VPD startup and CDC resets to settle.
+        // Publish through the independent RPU bus while PCIe remains reset.
+        wait(!DUT_shell.card_info_srst);
+        publish_identity();
         wait(DUT_shell.i_xilinx_alveo_shell.i_xilinx_alveo_vpd.init_done);
+        m_axi_pcie0_aresetn = 1'b1;
         repeat (64) @(negedge m_axi_pcie0_aclk);
     endtask
 
@@ -342,6 +377,71 @@ module xilinx_aved_adapter_unit_test;
     // =========================================================================
     // Tests
     // =========================================================================
+    task append_identity(input byte key, input string text, inout int addr);
+        card_info_agent.write_byte(RPU_CARD_INFO_BASE + OFFSET_PAYLOAD[0] + addr++, key);
+        card_info_agent.write_byte(RPU_CARD_INFO_BASE + OFFSET_PAYLOAD[0] + addr++, byte'(text.len() + 1));
+        for (int i = 0; i < text.len(); i++)
+            card_info_agent.write_byte(RPU_CARD_INFO_BASE + OFFSET_PAYLOAD[0] + addr++, text.getc(i));
+        card_info_agent.write_byte(RPU_CARD_INFO_BASE + OFFSET_PAYLOAD[0] + addr++, 0);
+    endtask
+
+    task automatic publish_identity();
+        bit [31:0] status;
+        int addr = 0;
+        card_info_agent.read_reg(RPU_CARD_INFO_BASE + OFFSET_IDENTIFIER, status);
+        `FAIL_UNLESS_EQUAL(status, 32'h43494e46);
+        card_info_agent.read_reg(RPU_CARD_INFO_BASE + OFFSET_STATUS, status);
+        if (status[0]) return;
+        append_identity(8'h27, "V80 A1", addr);
+        append_identity(8'h21, "V80-0123456789", addr);
+        card_info_agent.write_reg(RPU_CARD_INFO_BASE + OFFSET_LENGTH, addr);
+        card_info_agent.write_reg(RPU_CARD_INFO_BASE + OFFSET_COMMAND, 1);
+    endtask
+
+    // Read record headers and identity values without scanning the padding.
+    // Full-image/checksum coverage is in xilinx_alveo_versal_vpd.
+    task automatic check_identity(input int pf);
+        byte unsigned lo;
+        byte unsigned hi;
+        byte unsigned size;
+        int addr;
+        int limit;
+        bit found_name = 0;
+        bit found_serial = 0;
+        string expected;
+        byte value;
+
+        vpd_agents[pf].read_byte(1, lo);
+        vpd_agents[pf].read_byte(2, hi);
+        addr = 3 + int'(lo) + 256*int'(hi);
+        vpd_agents[pf].read_byte(addr, value);
+        `FAIL_UNLESS_EQUAL(value, 8'h90);
+        vpd_agents[pf].read_byte(addr + 1, lo);
+        vpd_agents[pf].read_byte(addr + 2, hi);
+        addr += 3;
+        limit = addr + int'(lo) + 256*int'(hi);
+        for (int record_idx = 0; record_idx < 16 && addr + 3 <= limit; record_idx++) begin
+            vpd_agents[pf].read_byte(addr, lo);
+            vpd_agents[pf].read_byte(addr + 1, hi);
+            vpd_agents[pf].read_byte(addr + 2, size);
+            `FAIL_UNLESS(addr + 3 + int'(size) <= limit);
+            if ({lo, hi} == "PN" || {lo, hi} == "SN") begin
+                expected = {lo, hi} == "PN" ? "V80 A1" : "V80-0123456789";
+                `FAIL_UNLESS_EQUAL(int'(size), expected.len());
+                for (int i = 0; i < expected.len(); i++) begin
+                    vpd_agents[pf].read_byte(addr + 3 + i, value);
+                    `FAIL_UNLESS_EQUAL(value, expected.getc(i));
+                end
+                if ({lo, hi} == "PN") found_name = 1;
+                else                  found_serial = 1;
+            end
+            if (found_name && found_serial) break;
+            if ({lo, hi} == "RV") break;
+            addr += 3 + int'(size);
+        end
+        `FAIL_UNLESS(found_name && found_serial);
+    endtask
+
     task check_vpd(input int pf);
         bit [31:0] data;
         bit error;
@@ -354,6 +454,7 @@ module xilinx_aved_adapter_unit_test;
         `FAIL_UNLESS_EQUAL(value, 8'h82);
         vpd_agents[pf].read_byte(3, value);
         `FAIL_UNLESS_EQUAL(value, 8'h45); // First product-name character: E
+        check_identity(pf);
     endtask
 
     `SVUNIT_TESTS_BEGIN
@@ -365,7 +466,9 @@ module xilinx_aved_adapter_unit_test;
             `FAIL_UNLESS(value[0]);
             `FAIL_IF(value[1] || value[17]);
             axi4_read(32'h1008, value);
-            `FAIL_UNLESS_EQUAL(value, 0);
+            `FAIL_UNLESS(value[0]);
+            `FAIL_IF(value[1]);
+            `FAIL_UNLESS(value[10:2] > 0);
             axi4_write(32'h1000, 1);
             repeat (64) @(negedge clk_pl0_100mhz);
             `FAIL_IF(DUT_shell.i_xilinx_alveo_shell.vpd_ready);

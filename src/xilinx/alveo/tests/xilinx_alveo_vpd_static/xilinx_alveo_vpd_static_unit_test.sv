@@ -101,12 +101,11 @@ module xilinx_alveo_vpd_static_unit_test;
     task check_field(input vpd_r_t records, input string key, input string expected);
         byte value[];
         value = vpd_r_get_record_value(records, key);
-        `FAIL_UNLESS_EQUAL(value.size(), expected.len() + 1);
-        if (value.size() == expected.len() + 1) begin
+        `FAIL_UNLESS_EQUAL(value.size(), expected.len());
+        if (value.size() == expected.len()) begin
             for (int i = 0; i < expected.len(); i++) begin
                 `FAIL_UNLESS_EQUAL(value[i], expected.getc(i));
             end
-            `FAIL_UNLESS_EQUAL(value[expected.len()], 0);
         end
     endtask
 
