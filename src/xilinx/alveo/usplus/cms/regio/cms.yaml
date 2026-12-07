@@ -301,15 +301,44 @@ regs:
   - name: mailbox
     count: 37
 
-# This block of build_info_* registers is undocumented, but appears in a loadsc
-# header file.  The build_info_viv_id_version register is read by loadsc during
-# early init of that tool.
+# The build-info block starts at CMS offset 0x2a000. Its layout is defined
+# by build_info_csr_reg.yml in the Vivado IP package. These registers are
+# readable while the MicroBlaze is held in reset. This lets tools identify
+# CMS before starting the MicroBlaze to access the system controller.
   - meta:
       pad_until: 0x2a000
   - name: build_info_viv_id_version
+    info: Build version and identifier.
+    fields:
+      - name: subsystem_id
+        width: 8
+        info: Hardware subsystem type. The CMS instance uses 0x02.
+      - name: viv_version
+        width: 24
+        info: Packed BCD Vivado year, release and patch. Vivado 2025.2 encodes as 0x202520.
   - name: build_info_major_minor_version
+    info: Major and minor version of the CMS hardware IP.
+    fields:
+      - name: minor_version
+        width: 16
+        info: CMS IP minor version.
+      - name: major_version
+        width: 16
+        info: CMS IP major version.
   - name: build_info_patch_core_revision
+    info: Patch and core revisions of the CMS hardware IP. The running firmware version is in fw_version_reg.
+    fields:
+      - name: core_revision
+        width: 16
+        info: CMS IP core revision.
+      - name: patch_revision
+        width: 16
+        info: CMS IP patch revision.
   - name: build_info_perforce_cl
+    info: AMD Perforce changelist associated with the CMS IP build.
   - name: build_info_reserved_tag
+    info: Vendor build tag reserved for designer builds.
   - name: build_info_scratch
     access: rw
+    init: 0
+    info: Scratchpad cleared by peripheral reset.
