@@ -50,7 +50,10 @@ BAR2 + `0x204000`.
 | `0x204000` | `status` | Publication valid, busy, rejected and failed in bits 0–3, sticky lookup error in bit 4, published length in bits 13–5 |
 | `0x204004` | `command` | Write bit 0 as one to clear the lookup-error diagnostic |
 
-The host monitor takes the publication state from the RPU-facing peripheral.
+The provider routes host register accesses through an AXI-Lite CDC bridge
+into the publication clock domain. On V80, both ports use the same
+free-running 100 MHz PL clock. The host monitor takes the publication
+state from the RPU-facing peripheral.
 The diagnostic is set when a field lookup returns an error. Clearing it
 leaves the published data and firmware status intact. A later lookup error
 sets it again, and PCIe reset preserves it.
@@ -59,8 +62,9 @@ sets it again, and PCIe reset preserves it.
 
 `xilinx_alveo_versal_cardinfo` accepts a firmware-published byte cache through
 a 32-bit AXI-Lite peripheral and exposes it through
-`xilinx_alveo_cardinfo_intf`. All interfaces use the AXI-Lite clock. The OOC
-build constrains that clock to 100 MHz. The register offsets are defined in
+`xilinx_alveo_cardinfo_intf`. The RPU publication port and card-info field
+interface share the free-running 100 MHz PL clock. The firmware register
+offsets are defined in
 [the register specification](../regio/xilinx_alveo_versal_card_info.yaml).
 The module implements access control and publication directly using the
 generated register-package constants.
