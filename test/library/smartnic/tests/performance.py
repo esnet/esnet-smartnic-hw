@@ -56,7 +56,7 @@ def performance_test(dev, port, num, size, mpps, gbps, gt=False, mux_out_sel=0):
 
 #---------------------------------------------------------------------------------------------------
 def gtm_prbs_enable(dev, inst_name='gtm0', prbs_sel=0x5):
-    # Loopback modes.  0x0: Disabled. 0x1: Nearend PCS. 0x2: Nearend PMA.
+    # Loopback modes: 0x0-Disabled, 0x1-Nearend PCS, 0x2-Nearend PMA, 0x4-Farend PMA, 0x6-Farend PCS.
     dev.bar2.dcmac0.regs.dcmac_gt_loopback_ctrl.gt_loopback=0x2
 
     # Initialize and Enable PRBS on all 4 GTM channels.
@@ -66,11 +66,10 @@ def gtm_prbs_enable(dev, inst_name='gtm0', prbs_sel=0x5):
         exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg0.txprbs_pin_en=0x0")
         exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg0.rxprbs_pin_en=0x0")
 
-        exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg1.a_rxprbssel=int({0})")
-        exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg4.a_txprbssel=int({0})")
-
         exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg1.a_rxprbssel=int({prbs_sel})")
         exec(f"dev.bar2.dcmac0.{inst_name}.regs.ch{ch}_fabric_intf_cfg4.a_txprbssel=int({prbs_sel})")
+
+    dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x0  # Deassert reset.
 
 #---------------------------------------------------------------------------------------------------
 def gtm_prbs_monitor(dev, inst_name):
@@ -93,21 +92,23 @@ def gtm_prbs_monitor(dev, inst_name):
 def gtm_prbs_test(dev, inst_name='gtm0', prbs_sel=0x5):
     gtm_prbs_enable  (dev, inst_name, prbs_sel)
 
-    # Latch baseline cycle count and store 'msb' for all channels.
+    # Latch and store the baseline cycle count for all channels.
     start = []
     for ch in range(4):
-        reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt0.do_from_rx_cyclecnt_lsb")  # Latches full count.
-        start.append(reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt1.do_from_rx_cyclecnt_msb"))
+        lsb = reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt0.do_from_rx_cyclecnt_lsb")  # Latches full count.
+        msb = reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt1.do_from_rx_cyclecnt_msb")
+        start.append((msb << 32) | lsb)
 
-    time.sleep(5.0)
+    time.sleep(10)
 
     gtm_prbs_monitor (dev, inst_name)
 
     for ch in range(4):
-        reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt0.do_from_rx_cyclecnt_lsb")  # Latches full count.
-        end = reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt1.do_from_rx_cyclecnt_msb")
+        lsb = reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt0.do_from_rx_cyclecnt_lsb")  # Latches full count.
+        msb = reg_rd(dev, f"bar2.dcmac0.{inst_name}.regs.ch{ch}_coe_status_rx_cyclecnt1.do_from_rx_cyclecnt_msb")
+        end = (msb << 32) | lsb
         if (end - start[ch]) == 0:
-            raise AssertionError(f'{inst_name}.ch{ch}: Rx Cycle Count MSB Unchanged!')
+            raise AssertionError(f'{inst_name}.ch{ch}: Rx Cycle Count Unchanged!')
 
     gtm_prbs_enable  (dev, inst_name, 0x0)  # Disable PRBS mode.
 

@@ -86,35 +86,70 @@ def dcmac0_loopback_config(dev):
     dev.bar2.dcmac0.mac.glbl.global_mode=0x01550022
 
     # Set data rate.
-    dev.bar2.dcmac0.mac.ch0.tx_mode_reg=0x0008_0215
-    dev.bar2.dcmac0.mac.ch0.rx_mode_reg=0x0008_1a01
-    dev.bar2.dcmac0.mac.ch2.tx_mode_reg=0x0008_0215
-    dev.bar2.dcmac0.mac.ch2.rx_mode_reg=0x0008_1a01
+    for ch in range(4):
+        exec(f"dev.bar2.dcmac0.mac.ch{ch}.tx_mode_reg=0x0008_0211")
+        exec(f"dev.bar2.dcmac0.mac.ch{ch}.rx_mode_reg=0x0008_1801")
 
-    # Loopback modes.  0x0: Disabled. 0x1: Nearend PCS. 0x2: Nearend PMA.
+    # Loopback modes: 0x0-Disabled, 0x1-Nearend PCS, 0x2-Nearend PMA, 0x4-Farend PMA, 0x6-Farend PCS.
     dev.bar2.dcmac0.regs.dcmac_gt_loopback_ctrl.gt_loopback=0x2
 
-    # Deassert reset.  Wait for alignment.
+    # Deassert reset.  Wait for recovery.
     dev.bar2.dcmac0.regs.dcmac_gt_reset_ctrl.gt_reset_all=0x0
-    for i in range(10):
-        time.sleep(0.5)
+    time.sleep(1)
 
-        dev.bar2.dcmac0.mac.ch0.stat_port_rx_phy_status_reg=0xffff_ffff
-        dev.bar2.dcmac0.mac.ch1.stat_port_rx_phy_status_reg=0xffff_ffff
+
+    # Qualify gtm reset recovery.
+    gtm_flags = [
+        {'name': 'clk_wiz_locked',    'value': 0x1},
+        {'name': 'gtpowergood',       'value': 0x3},
+        {'name': 'gt_rx_reset_done',  'value': 0x3},
+        {'name': 'gt_tx_reset_done',  'value': 0x3},
+    ]
+
+    for flag in gtm_flags:
+        rd_value = reg_rd(dev, f"bar2.dcmac0.regs.dcmac_gt_status.{flag['name']}")
+        if rd_value != flag['value']:
+            raise AssertionError(f"dcmac0 {flag['name']} = {rd_value}, expected {flag['value']}")
+
+
+    # Check for alignment on all channels (for both 200G ports).
+    for i in range(10):
+        # Latch alignment status
+        for ch in range(4):
+            exec(f"dev.bar2.dcmac0.mac.ch{ch}.stat_port_rx_phy_status_reg=0xffff_ffff")
 
         retry = False
-        rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch0.stat_port_rx_phy_status_reg")
-        retry = retry or rd_value != 0x5
-        rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch1.stat_port_rx_phy_status_reg")
-        retry = retry or rd_value != 0x5
+        for ch in range(4):
+            rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch{ch}.stat_port_rx_phy_status_reg")
+            retry = retry or rd_value != 0x5
 
         if retry:
             print(f"Polling for alignment: Iteration {i}.")
+            time.sleep(1)
         else:
             print("GT reset Done and DCMAC Aligned!")
             break
 
     if retry: raise AssertionError(f'DCMAC Alignment Failure!')
+
+
+    # Qualify channel status flags.
+    chan_flags = [
+        {'name': 'stat_chan_tx_mac_status_reg',  'value': 0x0},
+        {'name': 'stat_chan_rx_mac_status_reg',  'value': 0x0},
+    ]
+
+    for ch in range(4):
+        for flag in chan_flags:
+            exec(f"dev.bar2.dcmac0.mac.ch{ch}.{flag['name']}=0xFFFF_FFFF")  # Clear flags.
+
+    time.sleep(1)
+
+    for ch in range(4):
+        for flag in chan_flags:
+            rd_value = reg_rd(dev, f"bar2.dcmac0.mac.ch{ch}.{flag['name']}")
+            if rd_value != flag['value']:
+                raise AssertionError(f"dcmac0 {flag['name']} = {rd_value}, expected {flag['value']}")
 
 #---------------------------------------------------------------------------------------------------
 def p4_bypass_config(dev, enable, port_type):
