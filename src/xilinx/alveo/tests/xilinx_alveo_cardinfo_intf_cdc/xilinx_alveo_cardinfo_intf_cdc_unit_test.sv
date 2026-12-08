@@ -105,8 +105,9 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
         provider_if.published = 0;
         provider_if.provider_error = 0;
         provider_if.snapshot_len = 0;
-        consumer_if.req = 0;
-        consumer_if.req_field = FIELD_COUNT;
+        @(consumer_if.cb);
+        consumer_if.cb.req <= 0;
+        consumer_if.cb.req_field <= FIELD_COUNT;
         header_delay = 0;
         insert_gaps = 0;
         repeat (16) @(negedge provider_clk);
@@ -128,22 +129,22 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
     endtask
 
     task request(input field_t field);
-        @(negedge consumer_clk);
-        consumer_if.req_field = field;
-        consumer_if.req = 1;
-        @(negedge consumer_clk);
-        consumer_if.req = 0;
+        @(consumer_if.cb);
+        consumer_if.cb.req_field <= field;
+        consumer_if.cb.req <= 1;
+        @(consumer_if.cb);
+        consumer_if.cb.req <= 0;
     endtask
 
     task check_reply(input field_t field);
-        do @(posedge consumer_clk); while (!consumer_if.rsp_valid);
-        `FAIL_UNLESS_EQUAL(consumer_if.rsp_status, status_of(field));
-        `FAIL_UNLESS_EQUAL(consumer_if.rsp_len, value_len(field));
-        `FAIL_IF(consumer_if.data_valid);
+        do @(consumer_if.cb); while (!consumer_if.cb.rsp_valid);
+        `FAIL_UNLESS_EQUAL(consumer_if.cb.rsp_status, status_of(field));
+        `FAIL_UNLESS_EQUAL(consumer_if.cb.rsp_len, value_len(field));
+        `FAIL_IF(consumer_if.cb.data_valid);
         for (int i = 0; i < value_len(field); i++) begin
-            do @(posedge consumer_clk); while (!consumer_if.data_valid);
-            `FAIL_UNLESS_EQUAL(consumer_if.data, value_byte(field, i));
-            `FAIL_IF(consumer_if.rsp_valid);
+            do @(consumer_if.cb); while (!consumer_if.cb.data_valid);
+            `FAIL_UNLESS_EQUAL(consumer_if.cb.data, value_byte(field, i));
+            `FAIL_IF(consumer_if.cb.rsp_valid);
         end
     endtask
 
@@ -181,8 +182,8 @@ module xilinx_alveo_cardinfo_intf_cdc_unit_test;
             request(FIELD_CMS_REG_OFFSET);
             check_reply(FIELD_CMS_REG_OFFSET);
             repeat (24) begin
-                @(posedge consumer_clk);
-                `FAIL_IF(consumer_if.rsp_valid || consumer_if.data_valid);
+                @(consumer_if.cb);
+                `FAIL_IF(consumer_if.cb.rsp_valid || consumer_if.cb.data_valid);
             end
         `SVTEST_END
 

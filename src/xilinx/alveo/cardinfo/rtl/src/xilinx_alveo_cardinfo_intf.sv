@@ -28,4 +28,14 @@ interface xilinx_alveo_cardinfo_intf (
         input  clk, srst, published, provider_error, snapshot_len, rsp_valid, rsp_status, rsp_len, data_valid, data,
         output req, req_field
     );
+
+`ifndef SYNTHESIS
+    // Verification consumer samples the response as the RTL would at clk.
+    clocking cb @(posedge clk);
+        default input #1step output #0;
+        output req, req_field;
+        input srst, published, provider_error, snapshot_len;
+        input rsp_valid, rsp_status, rsp_len, data_valid, data;
+    endclocking
+`endif
 endinterface : xilinx_alveo_cardinfo_intf

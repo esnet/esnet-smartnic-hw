@@ -56,8 +56,9 @@ module xilinx_alveo_versal_card_info_unit_test;
         srst = 1;
         aresetn = 0;
         host_aresetn = 0;
-        card_info_if.req = 0;
-        card_info_if.req_field = FIELD_COUNT;
+        @(card_info_if.cb);
+        card_info_if.cb.req <= 0;
+        card_info_if.cb.req_field <= FIELD_COUNT;
         reg_agent.idle();
         host_agent.idle();
         repeat (4) @(negedge clk);
@@ -95,18 +96,18 @@ module xilinx_alveo_versal_card_info_unit_test;
 
     task check_field(input field_t field, input string expected,
                      input field_status_t status = FIELD_FOUND);
-        @(negedge clk);
-        card_info_if.req_field = field;
-        card_info_if.req = 1;
-        @(negedge clk);
-        card_info_if.req = 0;
-        do @(posedge clk); while (!card_info_if.rsp_valid);
-        `FAIL_UNLESS_EQUAL(card_info_if.rsp_status, status);
-        `FAIL_UNLESS_EQUAL(card_info_if.rsp_len, status == FIELD_FOUND ? expected.len() + 1 : 0);
+        @(card_info_if.cb);
+        card_info_if.cb.req_field <= field;
+        card_info_if.cb.req <= 1;
+        @(card_info_if.cb);
+        card_info_if.cb.req <= 0;
+        do @(card_info_if.cb); while (!card_info_if.cb.rsp_valid);
+        `FAIL_UNLESS_EQUAL(card_info_if.cb.rsp_status, status);
+        `FAIL_UNLESS_EQUAL(card_info_if.cb.rsp_len, status == FIELD_FOUND ? expected.len() + 1 : 0);
         if (status == FIELD_FOUND) begin
             for (int i = 0; i <= expected.len(); i++) begin
-                do @(posedge clk); while (!card_info_if.data_valid);
-                `FAIL_UNLESS_EQUAL(card_info_if.data, i < expected.len() ? expected.getc(i) : 0);
+                do @(card_info_if.cb); while (!card_info_if.cb.data_valid);
+                `FAIL_UNLESS_EQUAL(card_info_if.cb.data, i < expected.len() ? expected.getc(i) : 0);
             end
         end
     endtask
