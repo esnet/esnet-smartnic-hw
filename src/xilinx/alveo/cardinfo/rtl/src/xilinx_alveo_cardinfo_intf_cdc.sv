@@ -6,6 +6,11 @@ module xilinx_alveo_cardinfo_intf_cdc (
 );
     import xilinx_alveo_cardinfo_pkg::*;
 
+    typedef struct packed {
+        field_status_t status;
+        cardinfo_data_t value; // Field length in the header beat, data in value beats.
+    } response_beat_t;
+
     wire provider_clk = card_info_if_from_provider.clk;
     wire consumer_clk = card_info_if_to_consumer.clk;
     wire provider_srst = card_info_if_from_provider.srst;
@@ -50,8 +55,8 @@ module xilinx_alveo_cardinfo_intf_cdc (
     logic request_ack;
     logic response_ack;
     logic waiting_header;
-    logic [7:0] consumer_bytes_left;
-    logic [9:0] consumer_beat;
+    field_len_t consumer_bytes_left;
+    response_beat_t consumer_beat;
     wire response_valid = !consumer_reset && request_pending && request_sent && response_ack;
 
     always_ff @(posedge consumer_clk) begin
@@ -70,8 +75,8 @@ module xilinx_alveo_cardinfo_intf_cdc (
             if (response_valid) begin
                 if (waiting_header) begin
                     waiting_header <= 1'b0;
-                    consumer_bytes_left <= consumer_beat[7:0];
-                    if (consumer_beat[9:8] != FIELD_FOUND || consumer_beat[7:0] == 0)
+                    consumer_bytes_left <= consumer_beat.value;
+                    if (consumer_beat.status != FIELD_FOUND || consumer_beat.value == 0)
                         request_pending <= 1'b0;
                 end else begin
                     consumer_bytes_left <= consumer_bytes_left - 1'b1;
@@ -90,10 +95,10 @@ module xilinx_alveo_cardinfo_intf_cdc (
     );
 
     assign card_info_if_to_consumer.rsp_valid = response_valid && waiting_header;
-    assign card_info_if_to_consumer.rsp_status = field_status_t'(consumer_beat[9:8]);
-    assign card_info_if_to_consumer.rsp_len = consumer_beat[7:0];
+    assign card_info_if_to_consumer.rsp_status = consumer_beat.status;
+    assign card_info_if_to_consumer.rsp_len = consumer_beat.value;
     assign card_info_if_to_consumer.data_valid = response_valid && !waiting_header;
-    assign card_info_if_to_consumer.data = consumer_beat[7:0];
+    assign card_info_if_to_consumer.data = consumer_beat.value;
 
     // A provider can deliver every byte on consecutive cycles. Capture a
     // complete reply before forwarding it through the response mailbox.
@@ -105,11 +110,11 @@ module xilinx_alveo_cardinfo_intf_cdc (
     field_t queued_field;
     logic discard_response = 1'b0;
     field_status_t reply_status;
-    logic [7:0] reply_len;
-    logic [7:0] capture_index;
-    logic [7:0] send_index;
-    logic [7:0] payload [256];
-    logic [7:0] payload_byte;
+    field_len_t reply_len;
+    field_len_t capture_index;
+    field_len_t send_index;
+    cardinfo_data_t payload [FIELD_BUFFER_DEPTH];
+    cardinfo_data_t payload_byte;
     logic response_ready;
     wire dispatch = state == IDLE && request_queued && !provider_reset && !provider_srst;
 
@@ -187,10 +192,10 @@ module xilinx_alveo_cardinfo_intf_cdc (
         if (state == LOAD_BYTE) payload_byte <= payload[send_index];
     end
 
-    sync_bus #(.DATA_WID(10), .RST_VALUE('0)) i_sync_bus__response (
+    sync_bus #(.DATA_WID($bits(response_beat_t)), .RST_VALUE('0)) i_sync_bus__response (
         .clk_in(provider_clk), .rst_in(provider_reset),
         .rdy_in(response_ready), .req_in(state == SEND_HEADER || state == SEND_BYTE),
-        .data_in(state == SEND_HEADER ? {reply_status, reply_len} : {2'b0, payload_byte}),
+        .data_in(state == SEND_HEADER ? {reply_status, reply_len} : {field_status_t'('0), payload_byte}),
         .clk_out(consumer_clk), .rst_out(consumer_reset),
         .ack_out(response_ack), .data_out(consumer_beat)
     );

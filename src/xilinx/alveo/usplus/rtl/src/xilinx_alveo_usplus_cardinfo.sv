@@ -10,6 +10,8 @@ module xilinx_alveo_usplus_cardinfo #(
     axi4l_intf.peripheral axil_cardinfo,
     xilinx_alveo_cardinfo_intf.provider card_info_if
 );
+    import xilinx_alveo_cardinfo_pkg::*;
+
     wire cms_clk = card_info_if.clk;
     logic [7:0] cms_card_info_len;
     logic error_fetch_timeout;
@@ -19,7 +21,7 @@ module xilinx_alveo_usplus_cardinfo #(
     logic cms_card_info_vld;
     logic cms_card_info_rd;
     logic [7:0] cms_card_info_rd_addr;
-    logic [7:0] cms_card_info_rd_data;
+    cardinfo_data_t cms_card_info_rd_data;
     logic cms_card_info_rd_vld;
 
     xilinx_alveo_usplus_cms_cardinfo #(
@@ -63,10 +65,10 @@ module xilinx_alveo_usplus_cardinfo #(
         .data_out ( reg_if.status_nxt )
     );
 
-    logic [8:0] cache_len;
+    logic [LEN_WID-1:0] cache_len;
     logic cache_rd;
-    logic [8:0] cache_rd_addr;
-    logic [7:0] cache_rd_data;
+    logic [ADDR_WID-1:0] cache_rd_addr;
+    cardinfo_data_t cache_rd_data;
     logic cache_rd_valid;
 
     // =========================================================================
@@ -93,28 +95,28 @@ module xilinx_alveo_usplus_cardinfo #(
     localparam int CMS_HEX_LEN = hex_length(CMS_REG_OFFSET);
     localparam FLASH_LABEL = "Flash offset  : 0x";
     localparam CMS_LABEL = "CMS offset    : 0x";
-    localparam logic [7:0] FLASH_LEN = $bits(FLASH_LABEL)/8 + FLASH_HEX_LEN + 1;
-    localparam logic [7:0] CMS_LEN = $bits(CMS_LABEL)/8 + CMS_HEX_LEN + 1;
-    localparam int PREFIX_LEN = 4 + int'(FLASH_LEN) + int'(CMS_LEN);
+    localparam field_len_t FLASH_LEN = $bits(FLASH_LABEL)/DATA_WID + FLASH_HEX_LEN + 1;
+    localparam field_len_t CMS_LEN = $bits(CMS_LABEL)/DATA_WID + CMS_HEX_LEN + 1;
+    localparam int PREFIX_LEN = 2*TLV_HEADER_BYTES + int'(FLASH_LEN) + int'(CMS_LEN);
     localparam int PREFIX_ADDR_WID = $clog2(PREFIX_LEN);
-    localparam logic [0:PREFIX_LEN-1][7:0] PREFIX = {
-        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__FLASH_REG_OFFSET,
-        FLASH_LEN, FLASH_LABEL, FLASH_HEX[FLASH_HEX_LEN-1:0], 8'b0,
-        xilinx_alveo_cardinfo_pkg::CARD_INFO_KEY__CMS_REG_OFFSET,
-        CMS_LEN, CMS_LABEL, CMS_HEX[CMS_HEX_LEN-1:0], 8'b0
+    localparam logic [0:PREFIX_LEN-1][DATA_WID-1:0] PREFIX = {
+        CARD_INFO_KEY__FLASH_REG_OFFSET,
+        FLASH_LEN, FLASH_LABEL, FLASH_HEX[FLASH_HEX_LEN-1:0], cardinfo_data_t'('0),
+        CARD_INFO_KEY__CMS_REG_OFFSET,
+        CMS_LEN, CMS_LABEL, CMS_HEX[CMS_HEX_LEN-1:0], cardinfo_data_t'('0)
     };
 
     // =========================================================================
     // Cache access
     // =========================================================================
-    logic [8:0] source_addr;
+    logic [ADDR_WID-1:0] source_addr;
     logic       prefix_vld;
-    logic [7:0] prefix_data;
+    cardinfo_data_t prefix_data;
 
-    assign cache_len = 9'(PREFIX_LEN) + {1'b0, cms_card_info_len};
-    assign source_addr = cache_rd_addr - 9'(PREFIX_LEN);
+    assign cache_len = LEN_WID'(PREFIX_LEN) + LEN_WID'(cms_card_info_len);
+    assign source_addr = cache_rd_addr - ADDR_WID'(PREFIX_LEN);
     assign cms_card_info_rd = !cms_srst && cache_rd && cache_rd_addr >= PREFIX_LEN
-                           && source_addr < {1'b0, cms_card_info_len};
+                           && source_addr < ADDR_WID'(cms_card_info_len);
     assign cms_card_info_rd_addr = source_addr[7:0];
 
     always_ff @(posedge cms_clk) begin
@@ -123,7 +125,7 @@ module xilinx_alveo_usplus_cardinfo #(
         if (cache_rd) begin
             if (cache_rd_addr < PREFIX_LEN)
                 prefix_data <= PREFIX[cache_rd_addr[PREFIX_ADDR_WID-1:0]];
-            else prefix_data <= 8'hff;
+            else prefix_data <= '1;
         end
     end
 

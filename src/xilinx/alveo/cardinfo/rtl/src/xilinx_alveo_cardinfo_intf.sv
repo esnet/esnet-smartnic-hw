@@ -4,17 +4,17 @@ interface xilinx_alveo_cardinfo_intf (
 );
     import xilinx_alveo_cardinfo_pkg::*;
 
-    logic          srst;
+    logic               srst;
     logic [LEN_WID-1:0] snapshot_len;
-    logic          published;
-    logic          provider_error;
-    logic          req;
-    field_t        req_field;
-    logic          rsp_valid;
-    field_status_t rsp_status;
-    logic [7:0]    rsp_len;
-    logic          data_valid;
-    logic [7:0]    data;
+    logic               published;
+    logic               provider_error;
+    logic               req;
+    field_t             req_field;
+    logic               rsp_valid;
+    field_status_t      rsp_status;
+    field_len_t         rsp_len;
+    logic               data_valid;
+    cardinfo_data_t     data;
 
     // Pulse req after publication and after the prior reply completes. The
     // header precedes the value. Only FOUND replies carry rsp_len data bytes.

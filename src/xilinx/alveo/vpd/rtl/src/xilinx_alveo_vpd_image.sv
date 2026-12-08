@@ -214,11 +214,11 @@ module xilinx_alveo_vpd_image #(
     logic                         init_terminal;
 
     field_t                       field;
-    logic [7:0]                   field_byte_idx;
-    logic [7:0]                   field_bytes_left;
-    logic [7:0]                   field_buffer [256];
-    logic [7:0]                   field_read_addr;
-    logic [7:0]                   field_read_data;
+    field_len_t                  field_byte_idx;
+    field_len_t                  field_bytes_left;
+    cardinfo_data_t              field_buffer [FIELD_BUFFER_DEPTH];
+    field_len_t                  field_read_addr;
+    cardinfo_data_t              field_read_data;
 
     vpd_state_t                   vpd_state;
     vpd_state_t                   nxt_vpd_state;

@@ -9,7 +9,7 @@ module xilinx_alveo_cardinfo_lookup
     input  logic [LEN_WID-1:0]  cache_len,
     output logic                cache_rd,
     output logic [ADDR_WID-1:0] cache_rd_addr,
-    input  logic [DATA_WID-1:0] cache_rd_data,
+    input  cardinfo_data_t      cache_rd_data,
     input  logic                cache_rd_valid,
     xilinx_alveo_cardinfo_intf.provider field_if
 );
@@ -19,7 +19,7 @@ module xilinx_alveo_cardinfo_lookup
         REPLY, READ_VALUE, WAIT_VALUE
     } state_t;
 
-    function automatic field_t decode_key(input logic [7:0] key);
+    function automatic field_t decode_key(input cardinfo_data_t key);
         case (key)
             CARD_INFO_KEY__FLASH_REG_OFFSET: return FIELD_FLASH_REG_OFFSET;
             CARD_INFO_KEY__CMS_REG_OFFSET:   return FIELD_CMS_REG_OFFSET;
@@ -37,10 +37,10 @@ module xilinx_alveo_cardinfo_lookup
     logic malformed = 1'b0;
     logic [FIELD_COUNT-1:0] present = '0;
     logic [ADDR_WID-1:0] offsets [FIELD_COUNT];
-    logic [7:0] lengths [FIELD_COUNT];
+    field_len_t lengths [FIELD_COUNT];
 
     logic [ADDR_WID-1:0] address;
-    logic [7:0] bytes_left;
+    field_len_t bytes_left;
     // The candidate end can exceed the entire cache. Keep the carry bit.
     wire [ADDR_WID:0] next_offset = {1'b0, address} + 1'b1 + cache_rd_data;
 
@@ -86,7 +86,7 @@ module xilinx_alveo_cardinfo_lookup
                     if (address == cache_len) begin
                         indexed <= 1'b1;
                         state <= REPLY;
-                    end else if ({1'b0, address} + 1'b1 >= {1'b0, cache_len}) begin
+                    end else if ({1'b0, address} + (ADDR_WID+1)'(TLV_HEADER_BYTES) > {1'b0, cache_len}) begin
                         indexed <= 1'b1;
                         malformed <= 1'b1;
                         state <= REPLY;
