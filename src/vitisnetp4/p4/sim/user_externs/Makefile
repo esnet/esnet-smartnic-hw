@@ -87,8 +87,16 @@ EXTERN_SO=$(EXTERN_SRCS:.cpp=.so)
 # Targets
 all: $(EXTERN_SO)
 
+P4_MODEL_DIR := ..
+ifndef SCRIPTS_ROOT
+LIB_ROOT := $(abspath ../../../../../esnet-fpga-library)
+include $(LIB_ROOT)/paths.mk
+endif
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
+
 clean:
 	rm -f $(EXTERN_SO)
 
-%.so: %.cpp
-	g++ -shared $(EARLY_CXXFLAGS) $(INCLUDES) $(LATE_CXXFLAGS) $< -o $@
+%.so: %.cpp $(P4_TOOLCHAIN_FILE) Makefile
+	g++ -shared $(EARLY_CXXFLAGS) \
+	    $(P4BM_STRUCT_EXTERN_CPPFLAGS) $(INCLUDES) $(LATE_CXXFLAGS) $< -o $@

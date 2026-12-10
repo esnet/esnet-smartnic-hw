@@ -45,7 +45,6 @@ DIFF_PCAP = diff.pcap
 # Send all log info to text files instead of console.
 
 # Where to get executables (particularly if they're not in $PATH)
-P4C_VITISNET = p4c-vitisnet
 RUN_P4BM_VITISNET = run-p4bm-vitisnet
 #RUN_P4BM_OPTIONS  = -d
 RUN_P4BM_OPTIONS  =
@@ -66,14 +65,20 @@ EXTERNS = $(wildcard $(EXTERN_DIR)/*.so)
 # Comma-separated list of extern C++ object files as seen from $(P4BM_DIR)
 EXTERN_SO_LIST_TEST = $(shell echo $(EXTERNS:%=../%) | tr ' ' ',')
 
-all: build extern sim
+all: sim
 
 build: $(P4_OBJECT)
 
-extern:
-	$(MAKE) -C $(EXTERN_DIR)
+ifndef SCRIPTS_ROOT
+LIB_ROOT := $(abspath ../../../../esnet-fpga-library)
+include $(LIB_ROOT)/paths.mk
+endif
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
 
-sim:
+extern: $(P4_TOOLCHAIN_FILE)
+	$(MAKE) -C $(EXTERN_DIR) P4C_VITISNET="$(P4C_VITISNET)" SCRIPTS_ROOT="$(SCRIPTS_ROOT)"
+
+sim: build extern
 # Make sure that $(P4BM_DIR)/$(P4BM_SCRIPT) exists.  run-p4bm-vitisnetp4
 # reacts badly if the script file doesn't exist.
 	(cd $(P4BM_DIR) && wc $(P4BM_SCRIPT) > /dev/null)
@@ -98,9 +103,6 @@ cleansim:
 
 clean: cleansim
 	rm -f $(P4_OBJECT)
-
-%.json: %.p4
-	$(P4C_VITISNET) $< -o $@
 
 # All
 sim-all: build extern

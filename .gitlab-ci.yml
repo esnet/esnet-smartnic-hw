@@ -91,15 +91,21 @@ p4bm:
     - ht-sim
   script:
     - make -s -C src/vitisnetp4/p4/sim build sim-all
+    - make -s -C examples/p4_only config
     - make -s -C examples/p4_only/p4/sim sim-all
+    - make -s -C examples/p4_and_verilog config
     - make -s -C examples/p4_and_verilog/p4/sim build sim-all
+    - make -s -C examples/p4_with_extern config
     - make -s -C examples/p4_with_extern/p4/sim sim-all
+    - make -s -C examples/p4_multi_proc config
     - make -s -C examples/p4_multi_proc/p4/sim_igr sim-all
     - make -s -C examples/p4_multi_proc/p4/sim_egr sim-all
+    - make -s -C examples/sar_test config
     - make -s -C examples/sar_test/p4/sim build sim-all
     #- make -s -C examples/fec_test/p4/sim build sim-all
     #- make -s -C examples/udplb_fec/p4/sim_igr sim-all
     #- make -s -C examples/udplb_fec/p4/sim_egr sim-all
+    - make -s -C examples/udplb_fec_av80 config
     - make -s -C examples/udplb_fec_av80/p4/sim_igr sim-all
     - make -s -C examples/udplb_fec_av80/p4/sim_egr sim-all
   artifacts:
@@ -130,6 +136,7 @@ sim_p4_apps:
     - make -s -C examples/p4_multi_proc config
     - make -s -C examples/p4_multi_proc/tests/regression
     - grep 'PASSED.*suites passing' examples/p4_multi_proc/tests/regression/run_$SEED/sim.log
+    - make -s -C examples/p4_and_verilog config
     - make -s -C examples/p4_and_verilog/tests/regression
     - grep 'PASSED.*suites passing' examples/p4_and_verilog/tests/regression/run_$SEED/sim.log
 #    - make -s -C examples/sar_test/tests/regression
@@ -138,6 +145,7 @@ sim_p4_apps:
 #    - grep 'PASSED.*suites passing' examples/fec_test/tests/regression/run_$SEED/sim.log
 #    - make -s -C examples/udplb_fec/tests/regression
 #    - grep 'PASSED.*suites passing' examples/udplb_fec/tests/regression/run_$SEED/sim.log
+    - make -s -C examples/udplb_fec_av80 config
     - make -s -C examples/udplb_fec_av80/tests/regression
     - grep 'PASSED.*suites passing' examples/udplb_fec_av80/tests/regression/run_$SEED/sim.log
   artifacts:

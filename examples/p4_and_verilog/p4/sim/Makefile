@@ -45,7 +45,6 @@ DIFF_PCAP = diff.pcap
 # Send all log info to text files instead of console.
 
 # Where to get executables (particularly if they're not in $PATH)
-P4C_VITISNET = p4c-vitisnet
 RUN_P4BM_VITISNET = run-p4bm-vitisnet
 TCPDUMP = tcpdump
 
@@ -70,7 +69,7 @@ build: $(P4_OBJECT)
 extern:
 	$(MAKE) -C $(EXTERN_DIR)
 
-sim:
+sim: build
 # Make sure that $(P4BM_DIR)/$(P4BM_SCRIPT) exists.  run-p4bm-vitisnetp4
 # reacts badly if the script file doesn't exist.
 	(cd $(P4BM_DIR) && wc $(P4BM_SCRIPT) > /dev/null)
@@ -95,8 +94,15 @@ cleansim:
 clean: cleansim
 	rm -f $(P4_OBJECT)
 
-%.json: %.p4
-	$(P4C_VITISNET) $< -o $@
+ifneq ($(filter-out clean cleansim cleansim-all test test-all,$(or $(MAKECMDGOALS),build)),)
+APP_DIR ?= $(abspath ../..)
+P4BM_APP_CONFIG := $(APP_DIR)/.app/config.mk
+ifeq ($(wildcard $(P4BM_APP_CONFIG)),)
+$(error Run make -C "$(APP_DIR)" config before building or running the P4 behavioral model)
+endif
+include $(P4BM_APP_CONFIG)
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
+endif
 
 # All
 sim-all: build

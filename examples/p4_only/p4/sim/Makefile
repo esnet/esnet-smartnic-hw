@@ -34,7 +34,6 @@ P4BM_OUTPUTS        = $(P4BM_LOGFILE_PREFIX)_cli.txt $(P4BM_LOGFILE_PREFIX)_mode
                       $(P4BM_OUTPUT_META) $(P4BM_OUTPUT_PCAP) $(P4BM_OUTPUT_USER)
 
 # Executable pathnames (particularly if they're not in $PATH)
-P4C_VITISNET      = p4c-vitisnet
 RUN_P4BM_VITISNET = run-p4bm-vitisnet
 
 # ---------------------------------------------------------------------------
@@ -60,6 +59,13 @@ cleansim:
 clean: cleansim-all
 	rm -f $(P4_OBJECT)
 
-%.json: %.p4
-	$(P4C_VITISNET) $< -o $@
+ifneq ($(filter-out clean cleansim cleansim-all test test-all,$(or $(MAKECMDGOALS),build)),)
+APP_DIR ?= $(abspath ../..)
+P4BM_APP_CONFIG := $(APP_DIR)/.app/config.mk
+ifeq ($(wildcard $(P4BM_APP_CONFIG)),)
+$(error Run make -C "$(APP_DIR)" config before building or running the P4 behavioral model)
+endif
+include $(P4BM_APP_CONFIG)
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
+endif
 
