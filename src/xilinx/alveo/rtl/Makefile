@@ -23,6 +23,8 @@ SRC_LIST_FILES =
 #   (see $SCRIPTS_ROOT/Makefiles/templates/dependencies.mk)
 # ----------------------------------------------------
 SUBCOMPONENTS = \
+    xilinx.alveo.vpd.rtl \
+    xilinx.alveo.cardinfo.rtl \
     xilinx.alveo.pkg \
     xilinx.alveo.regio.rtl \
     sync.rtl@common \

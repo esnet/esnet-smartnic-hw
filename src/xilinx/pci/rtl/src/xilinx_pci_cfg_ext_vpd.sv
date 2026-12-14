@@ -8,12 +8,15 @@ module xilinx_pci_cfg_ext_vpd #(
     input logic vpd_cfg_srst, // Configuration reset, released on vpd_if.clk
     pci_vpd_intf.controller vpd_if
 );
+    import pci_vpd_pkg::VPD_ADDR_WID;
+    import xilinx_pci_pkg::*;
+
     wire aclk = cfg_ext_if.clk;
     wire vpd_clk = vpd_if.clk;
     wire cfg_ext_read_received = cfg_ext_if.req && !cfg_ext_if.wr_rd_n;
     wire cfg_ext_write_received = cfg_ext_if.req && cfg_ext_if.wr_rd_n;
-    wire [9:0] cfg_ext_register_number = cfg_ext_if.register;
-    wire [7:0] cfg_ext_function_number = cfg_ext_if.func;
+    wire [CFG_EXT_REG_SEL_WID-1:0] cfg_ext_register_number = cfg_ext_if.register;
+    wire [CFG_EXT_FUNC_SEL_WID-1:0] cfg_ext_function_number = cfg_ext_if.func;
     wire [31:0] cfg_ext_write_data = cfg_ext_if.wr_data;
     wire [3:0] cfg_ext_write_byte_enable = cfg_ext_if.wr_byte_en;
     logic [31:0] cfg_ext_read_data;
@@ -23,7 +26,7 @@ module xilinx_pci_cfg_ext_vpd #(
 
     logic vpd_req;
     logic vpd_wr_rd_n;
-    logic [14:0] vpd_addr;
+    logic [VPD_ADDR_WID-1:0] vpd_addr;
     logic [7:0] vpd_wr_data;
     wire [7:0] vpd_rd_data = vpd_if.rd_data;
     wire vpd_rd_vld = vpd_if.rd_vld;
@@ -38,19 +41,10 @@ module xilinx_pci_cfg_ext_vpd #(
 
     initial begin
         std_pkg::param_check_gt(NUM_PHYS_FUNC, 0, "NUM_PHYS_FUNC");
-        std_pkg::param_check_lt(NUM_PHYS_FUNC, 257, "NUM_PHYS_FUNC");
+        std_pkg::param_check_lt(NUM_PHYS_FUNC, (2**CFG_EXT_FUNC_SEL_WID) + 1, "NUM_PHYS_FUNC");
     end
 
     // Parameters
-    localparam int CFG_EXT_CAP_ID__VPD = 8'h03;
-    localparam int CFG_EXT_LEGACY_LO_DWORD_IDX = 10'h0B0 >> 2;
-    localparam int CFG_EXT_LEGACY_HI_DWORD_IDX = 10'h0BF >> 2;
-
-    localparam int CFG_EXT_REGISTER__VPD_CTRL = CFG_EXT_LEGACY_LO_DWORD_IDX;
-    localparam int CFG_EXT_REGISTER__VPD_DATA = CFG_EXT_REGISTER__VPD_CTRL + 1;
-
-    localparam int VPD_ADDR_WID = 15;
-
     localparam int FUNC_SEL_WID = NUM_PHYS_FUNC > 1 ? $clog2(NUM_PHYS_FUNC) : 1;
 
     // Typedefs
@@ -87,7 +81,7 @@ module xilinx_pci_cfg_ext_vpd #(
     logic cfg_register_in_range;
     logic cfg_read;
     logic cfg_write;
-    struct packed {logic flag; logic[VPD_ADDR_WID-1:0] addr; logic[7:0] NXT_CAP; logic[7:0] CAP_ID;} vpd_ctrl_reg [NUM_PHYS_FUNC];
+    vpd_ctrl_reg_t vpd_ctrl_reg [NUM_PHYS_FUNC];
     logic [3:0][7:0] vpd_data_reg [NUM_PHYS_FUNC];
 
     logic [FUNC_SEL_WID-1:0] func_sel;

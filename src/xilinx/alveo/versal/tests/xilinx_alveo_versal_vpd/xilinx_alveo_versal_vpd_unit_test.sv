@@ -17,8 +17,8 @@ module xilinx_alveo_versal_vpd_unit_test;
     logic ready;
     axi4l_intf firmware_if ();
     axi4l_intf host_if ();
-    pci_vpd_card_info_intf provider_if (.clk(clk));
-    pci_vpd_card_info_intf consumer_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf provider_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf consumer_if (.clk(clk));
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(cfg_clk));
     axi4l_verif_pkg::axi4l_reg_agent #() firmware;
     axi4l_verif_pkg::axi4l_reg_agent #() host;
@@ -38,15 +38,20 @@ module xilinx_alveo_versal_vpd_unit_test;
         .rst_out ( cfg_srst )
     );
 
-    xilinx_alveo_versal_card_info cache (
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
+
+    xilinx_alveo_versal_cardinfo cache (
         .srst,
         .axil_if ( firmware_if ),
+        .axil_cardinfo,
         .card_info_if ( provider_if )
     );
 
     // Match the common shell's provider boundary, including coherent status.
-    pci_vpd_card_info_intf_cdc i_card_info_cdc (
-        .consumer_srst ( srst ),
+    logic card_info_consumer_srst;
+    xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
+        .consumer_srst ( card_info_consumer_srst ),
         .card_info_if_from_provider ( provider_if ),
         .card_info_if_to_consumer ( consumer_if )
     );
@@ -63,6 +68,7 @@ module xilinx_alveo_versal_vpd_unit_test;
         .ready,
         .cfg_ext_if,
         .axil_if ( host_if ),
+        .card_info_consumer_srst,
         .card_info_if ( consumer_if )
     );
 
@@ -166,7 +172,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             check_image(1);
             cfg_resetn = 0;
             repeat (16) @(negedge clk);
-            `FAIL_UNLESS(ready && provider_if.vld);
+            `FAIL_UNLESS(ready && provider_if.published);
             release_host();
             check_image(1);
         `SVTEST_END
@@ -176,7 +182,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             wait(ready);
             bus_resetn = 0;
             repeat (16) @(negedge clk);
-            `FAIL_UNLESS(ready && provider_if.vld);
+            `FAIL_UNLESS(ready && provider_if.published);
             bus_resetn = 1;
             release_host();
             check_image(1);
@@ -206,7 +212,7 @@ module xilinx_alveo_versal_vpd_unit_test;
             wait(ready);
             `FAIL_UNLESS(DUT.init_error && DUT.init_timeout);
             publish();
-            wait(provider_if.vld);
+            wait(provider_if.published);
             repeat (100) @(negedge clk);
             `FAIL_UNLESS(DUT.init_error && DUT.init_timeout);
             release_host();

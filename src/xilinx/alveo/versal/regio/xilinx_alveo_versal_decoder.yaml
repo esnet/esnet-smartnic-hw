@@ -1,5 +1,9 @@
 name: xilinx_alveo_versal
 
+blocks:
+  cardinfo: &cardinfo
+    !include ../src/xilinx/alveo/versal/regio/cardinfo.yaml
+
 decoders:
   dcmac_decoder: &dcmac_decoder
     !include ../src/xilinx/dcmac/regio/dcmac_decoder.yaml
@@ -11,6 +15,10 @@ interfaces:
     address: 0x000000
     width: 14
     name: qdma
+
+  - block: *cardinfo
+    address: 0x004000
+    name: cardinfo
 
   - decoder: *dcmac_decoder
     address: 0x080000

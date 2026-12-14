@@ -9,6 +9,7 @@ include $(COMPONENT_ROOT)/config.mk
 # Regmap YAML sources
 # -----------------------------------------------
 REG_BLOCK_YAML = \
+    cardinfo.yaml \
     xilinx_alveo_versal_card_info.yaml
 
 REG_DECODER_YAML = \

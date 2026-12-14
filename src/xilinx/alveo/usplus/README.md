@@ -44,23 +44,20 @@ for the firmware register map.
 
 ## VPD and initialization status
 
-`xilinx_alveo_usplus_card_info` combines static card attributes with the
-dynamic CMS card-info cache and supplies the common `xilinx_alveo_vpd`
-service. Static attributes include flash/CMS BAR2 offsets `0x220000` and
-`0x240000`, encoded as null-terminated `VF`/`VC` values in the internal
-card-info TLVs. The common VPD formatter removes trailing NULs from these and
-the CMS-provided text when constructing host-visible, length-delimited records.
-Dynamic attributes include the card name, serial number and controller version.
-The provider retains the full 255-byte CMS cache; its combined stream uses nine-bit
-lengths and addresses.
+`xilinx_alveo_usplus_cardinfo` acquires the CMS cache and serves field
+requests from the common VPD service. The provider adds flash and CMS
+BAR2 offsets `0x220000` and `0x240000` to its private TLV view. Other
+fields include the card name, serial number and controller version.
+The provider retains the full 255-byte CMS cache. The common VPD
+formatter removes trailing NULs when building host-visible records.
 
-Product/application identity, build ID, Git repository/hash and build time
-are supplied separately to the common VPD service as static metadata.
-`pci_vpd_card_info_intf` carries the combined cache and provider reset in
-the 50 MHz management domain. The common shell transfers cache status and
-byte reads into its free-running 100 MHz VPD domain. Frequency, function
-count and provider enablement remain explicit module parameters supplied
-from the Alveo packages.
+Product and application identity, build ID, Git repository and hash,
+and build time reach the VPD service separately as static metadata.
+`xilinx_alveo_cardinfo_intf` carries the field protocol and publication
+status in the 50 MHz management domain. The common shell transfers them
+to its free-running 100 MHz VPD domain. Frequency, function count and
+provider enablement are module parameters supplied by the Alveo packages.
+
 
 Initialization completes while PCIe reset is asserted. PCIe reset clears
 pending configuration accesses without restarting card acquisition or
@@ -74,10 +71,11 @@ and downstream CMS interface, then releases CMS for host access. VPD does
 not cancel acquisition.
 
 [Common VPD registers](../README.md#registers) are at BAR2 + `0x1000`.
-US+ system configuration exposes `card_info_status` at BAR2 + `0x20002c`:
-provider valid, raw eight-bit CMS cache length, and card-length, AXI,
-boot-timeout and acquisition-timeout errors. This status crosses into the
-register domain as a coherent sampled bus.
+The UltraScale+ card-info block exposes its read-only `status` word at
+BAR2 + `0x200100`. It reports provider valid, the raw eight-bit CMS cache
+length, and card-length, AXI, boot-timeout and acquisition-timeout errors.
+The provider transfers the word coherently into the host register clock
+domain.
 
 Shell synthesis generates `shell_build_info.svh` from the build ID,
 application name and Git identity. Identical build identity preserves the
@@ -93,12 +91,19 @@ Run the management integration test with:
 make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_vpd
 ```
 
-The provider test checks static offset formatting, the complete dynamic
-cache, accesses crossing byte 255 and reset behavior:
+The CMS-backed PCI VPD tests exercise image construction and configuration-space
+access, including byte enables, function isolation, burst writes, concurrent
+reads, and reset recovery.
 
 ```sh
-make -C src/xilinx/alveo/usplus/tests/xilinx_alveo_usplus_card_info
+make -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd
+make -C src/xilinx/alveo/usplus/tests/xilinx_pci_vpd_cfg_ext
 ```
+
+Set `ONS_VPD=1` to select the ONS image builder and configuration-space bridge.
+
+Set `OFFSET_EDGE_CASES=1` on the management integration test to check
+zero and full-width offsets in the VPD text.
 
 U55C and U280 expose the CMS HBM-monitor inputs. These inputs are tied to
 zero until HBM controllers supply temperature and trip information; leave

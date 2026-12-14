@@ -2,8 +2,8 @@ interface xilinx_pci_cfg_ext_intf (
     input logic clk
 );
     // Parameters
-    localparam int REG_SEL_WID = 10;
-    localparam int FUNC_SEL_WID = 8;
+    localparam int REG_SEL_WID = xilinx_pci_pkg::CFG_EXT_REG_SEL_WID;
+    localparam int FUNC_SEL_WID = xilinx_pci_pkg::CFG_EXT_FUNC_SEL_WID;
 
     // Signals
     logic                   req;

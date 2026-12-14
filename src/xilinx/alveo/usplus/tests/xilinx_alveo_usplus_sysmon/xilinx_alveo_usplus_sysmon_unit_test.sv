@@ -24,18 +24,18 @@ module xilinx_alveo_usplus_sysmon_unit_test;
     axi4l_intf axil_host ();
     axi4l_intf axil_sysmon ();
     axi4l_intf axil_sysmon__100mhz ();
-    axi4l_intf axil_unused [6] ();
+    axi4l_intf axil_unused [7] ();
     assign axil_host.aclk = host_clk;
     assign axil_host.aresetn = reset_n;
 
     xilinx_alveo_usplus_decoder i_decoder (
         .axil_if(axil_host),
-        .syscfg_axil_if(axil_unused[0]), .qdma_axil_if(axil_unused[1]),
+        .syscfg_axil_if(axil_unused[0]), .cardinfo_axil_if(axil_unused[6]), .qdma_axil_if(axil_unused[1]),
         .cmac0_axil_if(axil_unused[2]), .cmac1_axil_if(axil_unused[3]),
         .sysmon_axil_if(axil_sysmon),
         .qspi_axil_if(axil_unused[4]), .cms_axil_if(axil_unused[5])
     );
-    for (genvar i = 0; i < 6; i++) begin : g_term
+    for (genvar i = 0; i < 7; i++) begin : g_term
         axi4l_intf_peripheral_term i_term (.axi4l_if(axil_unused[i]));
     end
     axi4l_intf_cdc i_cdc (
