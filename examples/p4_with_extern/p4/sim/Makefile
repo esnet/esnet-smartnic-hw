@@ -34,7 +34,6 @@ P4BM_OUTPUTS        = $(P4BM_LOGFILE_PREFIX)_cli.txt $(P4BM_LOGFILE_PREFIX)_mode
                       $(P4BM_OUTPUT_META) $(P4BM_OUTPUT_PCAP) $(P4BM_OUTPUT_USER)
 
 # Executable pathnames (particularly if they're not in $PATH)
-P4C_VITISNET      = p4c-vitisnet
 RUN_P4BM_VITISNET = run-p4bm-vitisnet
 
 # Vitisnetp4 uses C++ models to simulate the interface and functionality
@@ -58,8 +57,18 @@ sim: build extern
 
 build: $(P4_OBJECT)
 
-extern:
-	$(MAKE) -C $(EXTERN_DIR)
+ifneq ($(filter-out clean cleansim cleansim-all test test-all,$(or $(MAKECMDGOALS),build)),)
+APP_DIR ?= $(abspath ../..)
+P4BM_APP_CONFIG := $(APP_DIR)/.app/config.mk
+ifeq ($(wildcard $(P4BM_APP_CONFIG)),)
+$(error Run make -C "$(APP_DIR)" config before building or running the P4 behavioral model)
+endif
+include $(P4BM_APP_CONFIG)
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
+endif
+
+extern: $(P4_TOOLCHAIN_FILE)
+	$(MAKE) -C $(EXTERN_DIR) P4C_VITISNET="$(P4C_VITISNET)" SCRIPTS_ROOT="$(SCRIPTS_ROOT)"
 
 cleansim-all:
 	for d in $(P4BM_DIRS); do $(MAKE) P4BM_DIR=$$d cleansim; done
@@ -70,7 +79,4 @@ cleansim:
 clean: cleansim-all
 	rm -f $(P4_OBJECT)
 	$(MAKE) -C $(EXTERN_DIR) clean
-
-%.json: %.p4
-	$(P4C_VITISNET) $< -o $@
 

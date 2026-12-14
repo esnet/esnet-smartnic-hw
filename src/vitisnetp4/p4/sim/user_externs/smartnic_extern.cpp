@@ -22,20 +22,24 @@ class ext_fcn : public ExternType {
 public:
   BM_EXTERN_ATTRIBUTES {}
 
-  // apply simulates the invocation of the block
-  void apply(const Header &in, Header &out) {
-
-    // Get the field data structures for both the inputs and outputs.
-    const Field &in_data = in.get_field(0); // 3
-    Field &out_data = out.get_field(0); // 3
-
-    // Populate fields
-    out_data.set(in_data);
+  // Vivado 2026.2 passes each single-field struct as a field list.
+#ifdef P4BM_EXTERN_FIELD_ARGS
+  void apply(const Field &in, Field &out) {
+    out.set(in);
   }
+#else
+  void apply(const Header &in, Header &out) {
+    out.get_field(0).set(in.get_field(0));
+  }
+#endif
 
 };
 
 BM_REGISTER_EXTERN(ext_fcn);
+#ifdef P4BM_EXTERN_FIELD_ARGS
+BM_REGISTER_EXTERN_METHOD(ext_fcn, apply, const Field &, Field &);
+#else
 BM_REGISTER_EXTERN_METHOD(ext_fcn, apply, const Header &, Header &);
+#endif
 
 

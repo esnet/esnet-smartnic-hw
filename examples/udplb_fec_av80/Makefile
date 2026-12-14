@@ -13,6 +13,10 @@ P4_EGR_FILE    ?= $(CURDIR)/p4/p4_multi_proc_egr.p4
 
 include $(SMARTNIC_ROOT)/scripts/Makefiles/shell_proj_config.mk
 
+config:
+	@$(MAKE) -s -C "$(SMARTNIC_ROOT)" config APP_DIR="$(CURDIR)" BOARD="$(BOARD)" \
+	    P4_IGR_FILE="$(P4_IGR_FILE)" P4_EGR_FILE="$(P4_EGR_FILE)"
+
 build:       .shell_proj_build
 image:       .shell_proj_image
 reg_package: .shell_proj_regio
@@ -25,4 +29,4 @@ clean:       .shell_proj_clean
 clean_all:   .shell_proj_clean_all
 restore:     .shell_proj_restore
 
-.PHONY: build image reg_package info hwapi package p4_driver build_clean clean clean_all restore
+.PHONY: config build image reg_package info hwapi package p4_driver build_clean clean clean_all restore

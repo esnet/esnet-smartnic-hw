@@ -3,7 +3,9 @@
 ## Makefile
 
 The execution of P4 behavioural simulations is driven by the Makefile
-in the p4/sim/ directory.
+in the p4/sim/ directory. Before building or running a simulation, run
+`make config` from the application root. This generates
+`.app/config.mk` with the paths used by the simulation Makefile.
 
 This Makefile includes the variable assignments that specify how to run
 a p4 behavioural simulation, as well as the name of the p4 file and list

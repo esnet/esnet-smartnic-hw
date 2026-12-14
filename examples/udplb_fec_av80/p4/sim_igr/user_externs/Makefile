@@ -87,8 +87,19 @@ EXTERN_SO=$(EXTERN_SRCS:.cpp=.so)
 # Targets
 all: $(EXTERN_SO)
 
+P4_MODEL_DIR := ..
+ifneq ($(filter-out clean,$(or $(MAKECMDGOALS),build)),)
+APP_DIR ?= $(abspath ../../..)
+P4BM_APP_CONFIG := $(APP_DIR)/.app/config.mk
+ifeq ($(wildcard $(P4BM_APP_CONFIG)),)
+$(error Run make -C "$(APP_DIR)" config before building or running the P4 behavioral model)
+endif
+include $(P4BM_APP_CONFIG)
+include $(SCRIPTS_ROOT)/Makefiles/p4bm_compile.mk
+endif
+
 clean:
 	rm -f $(EXTERN_SO)
 
-%.so: %.cpp
+%.so: %.cpp $(P4_TOOLCHAIN_FILE) Makefile
 	g++ -shared $(EARLY_CXXFLAGS) $(INCLUDES) $(LATE_CXXFLAGS) $< -o $@
