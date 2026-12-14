@@ -17,7 +17,8 @@ waves ?= OFF
 #   command line, as e.g.:
 #     make DEFINES="DEBUG FAST=TRUE"
 # ----------------------------------------------------
-override DEFINES +=
+override DEFINES += CMAC_CORE_VERSION_MAJOR=$(IP_VER_CMAC_USPLUS_MAJOR) \
+                    CMAC_CORE_VERSION_MINOR=$(IP_VER_CMAC_USPLUS_MINOR)
 
 # ----------------------------------------------------
 # Run-time arguments
@@ -40,3 +41,5 @@ SIM_OPTS =
 # Use common testcase Makefile
 # -----------------------------------------------
 include ../test_base.mk
+
+include $(CFG_ROOT)/vivado_ip.mk

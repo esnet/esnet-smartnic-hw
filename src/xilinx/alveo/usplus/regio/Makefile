@@ -12,6 +12,7 @@ include $(COMPONENT_ROOT)/config.mk
 # -----------------------------------------------
 REG_BLOCK_YAML = \
     syscfg.yaml \
+    cardinfo.yaml \
     cmac_adapter.yaml
 
 REG_DECODER_YAML = \

@@ -460,6 +460,7 @@ module xilinx_aved_adapter_unit_test;
     `SVUNIT_TESTS_BEGIN
         `SVTEST(alveo_shell_vpd_registers)
             bit [31:0] value;
+            bit [8:0] snapshot_len;
             axi4_read(32'h1000, value);
             `FAIL_UNLESS_EQUAL(value, 0);
             axi4_read(32'h1004, value);
@@ -469,6 +470,14 @@ module xilinx_aved_adapter_unit_test;
             `FAIL_UNLESS(value[0]);
             `FAIL_IF(value[1]);
             `FAIL_UNLESS(value[10:2] > 0);
+            snapshot_len = value[10:2];
+            axi4_read(32'h204000, value);
+            `FAIL_UNLESS_EQUAL(value[4:0], 5'b00001);
+            `FAIL_UNLESS_EQUAL(value[13:5], snapshot_len);
+            axi4_write(32'h204004, 1);
+            axi4_read(32'h204000, value);
+            `FAIL_UNLESS_EQUAL(value[4:0], 5'b00001);
+            `FAIL_UNLESS_EQUAL(value[13:5], snapshot_len);
             axi4_write(32'h1000, 1);
             repeat (64) @(negedge clk_pl0_100mhz);
             `FAIL_IF(DUT_shell.i_xilinx_alveo_shell.vpd_ready);

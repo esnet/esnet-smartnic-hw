@@ -1,0 +1,36 @@
+name: cardinfo
+info: Host monitoring of the Versal card-info provider.
+
+regs:
+  - default:
+      width: 32
+      init: 0
+
+  - name: status
+    access: ro
+    fields:
+      - name: valid
+        width: 1
+        info: The RPU published a snapshot.
+      - name: busy
+        width: 1
+        info: The provider is checking publication coverage.
+      - name: rejected
+        width: 1
+        info: A firmware publication attempt was rejected.
+      - name: failed
+        width: 1
+        info: Firmware reported a terminal acquisition failure.
+      - name: lookup_error
+        width: 1
+        info: A field lookup returned an error since the last diagnostic clear.
+      - name: length
+        width: 9
+        info: Published snapshot length in bytes.
+
+  - name: command
+    access: wr_evt
+    fields:
+      - name: clear_lookup_error
+        width: 1
+        info: Write one to clear the host lookup-error diagnostic.

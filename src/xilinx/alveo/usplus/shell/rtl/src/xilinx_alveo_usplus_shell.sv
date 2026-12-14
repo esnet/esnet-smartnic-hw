@@ -62,7 +62,7 @@ module xilinx_alveo_usplus_shell
     logic clk_333mhz;
 
     logic card_info_clk;
-    pci_vpd_card_info_intf card_info_if (.clk(card_info_clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(card_info_clk));
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(dma_aclk));
 
     // =========================================================================

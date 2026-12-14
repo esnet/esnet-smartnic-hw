@@ -22,15 +22,23 @@ module xilinx_alveo_usplus_qdma_wrapper_unit_test;
 
     xilinx_pci_cfg_ext_intf cfg_ext_if (.clk(dma_aclk));
     pci_vpd_intf vpd_if (.clk(dma_aclk));
+    xilinx_alveo_cardinfo_intf field_if (.clk(dma_aclk));
+    assign field_if.srst = !dma_aresetn;
+    assign field_if.published = 1'b0;
+    assign field_if.provider_error = 1'b0;
+    assign field_if.snapshot_len = '0;
+    assign field_if.rsp_valid = 1'b0;
+    assign field_if.rsp_status = xilinx_alveo_cardinfo_pkg::FIELD_ABSENT;
+    assign field_if.rsp_len = '0;
+    assign field_if.data = '0;
+    assign field_if.data_valid = 1'b0;
     xilinx_pci_cfg_ext_vpd i_cfg_vpd (
         .cfg_ext_if, .vpd_cfg_srst(!dma_aresetn), .vpd_srst(!dma_aresetn), .vpd_if
     );
-    xilinx_pci_vpd #(.CARD_INFO_EN(0)) i_vpd (
-        .vpd_if, .srst(!dma_aresetn),
-        .init_done(), .init_error(), .init_timeout(), .init_early_read(), .init_time_ms(),
-        .init_done_mask(1'b0), .card_info_vld(1'b0), .card_info_error(1'b0),
-        .card_info_len(9'b0), .card_info_rd(), .card_info_rd_addr(),
-        .card_info_rd_data(8'b0), .card_info_rd_vld(1'b0)
+    xilinx_alveo_vpd_image #(.CARD_INFO_EN(0)) i_vpd (
+        .vpd_if, .srst(!dma_aresetn), .rebuild(1'b0),
+        .init_done(), .init_busy(), .init_error(), .init_timeout(), .init_early_read(), .init_time_ms(),
+        .init_done_mask(1'b0), .field_if
     );
     xilinx_pci_cfg_ext_intf_agent cfg_agent;
     xilinx_pci_cfg_ext_vpd_agent vpd_agents[2];

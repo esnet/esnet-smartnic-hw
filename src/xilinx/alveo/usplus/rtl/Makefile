@@ -22,7 +22,7 @@ SUBCOMPONENTS = \
     xilinx.alveo.usplus.regio.rtl \
     xilinx.qdma.rtl \
     xilinx.pci.rtl \
-    xilinx.cms.rtl \
+    xilinx.alveo.usplus.cms.rtl \
     xilinx.cmac.rtl \
     xilinx.qspi.rtl \
     xilinx.sysmon.rtl
@@ -33,9 +33,6 @@ EXT_LIBS =
 # Defines
 # ----------------------------------------------------
 DEFINES =
-ifeq ($(BOARD),au250)
-DEFINES += XILINX_USPLUS_CMS_QSFP_IO
-endif
 
 # ----------------------------------------------------
 # Options

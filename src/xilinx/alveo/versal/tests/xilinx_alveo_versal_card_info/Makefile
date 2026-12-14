@@ -1,6 +1,6 @@
-SRC_FILES = ../../rtl/src/xilinx_alveo_versal_card_info.sv
+SRC_FILES = ../../rtl/src/xilinx_alveo_versal_cardinfo.sv
 SUBCOMPONENTS = \
     axi4l.verif@common \
-    pci.vpd.rtl@common \
+    xilinx.alveo.cardinfo.rtl \
     xilinx.alveo.versal.regio.rtl
 include ../test_base.mk

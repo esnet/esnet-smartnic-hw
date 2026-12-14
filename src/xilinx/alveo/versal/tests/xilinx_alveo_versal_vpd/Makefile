@@ -1,5 +1,7 @@
-SRC_FILES = ../../rtl/src/xilinx_alveo_versal_card_info.sv ../../../rtl/src/xilinx_alveo_vpd.sv
+SRC_FILES = ../../rtl/src/xilinx_alveo_versal_cardinfo.sv
 SUBCOMPONENTS = \
+    xilinx.alveo.vpd.rtl \
+    xilinx.alveo.cardinfo.rtl \
     axi4l.verif@common \
     pci.vpd.verif@common \
     xilinx.alveo.pkg \

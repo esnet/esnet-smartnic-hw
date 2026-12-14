@@ -29,10 +29,20 @@ module xilinx_alveo_versal_vpd_wrapper (
     input  logic [3:0]  cfg_wr_byte_en,
     output logic [31:0] cfg_rd_data,
     output logic        cfg_rd_vld,
+    input  logic        host_awvalid,
+    input  logic [31:0] host_awaddr,
+    output logic        host_awready,
+    input  logic        host_wvalid,
+    input  logic [31:0] host_wdata,
+    input  logic [3:0]  host_wstrb,
+    output logic        host_wready,
+    output logic        host_bvalid,
+    output logic [1:0]  host_bresp,
+    input  logic        host_bready,
     output logic        ready
 );
     axi4l_intf axil_if ();
-    pci_vpd_card_info_intf card_info_if (.clk(clk));
+    xilinx_alveo_cardinfo_intf card_info_if (.clk(clk));
 
     assign axil_if.aclk = clk;
     assign axil_if.aresetn = aresetn;
@@ -56,11 +66,15 @@ module xilinx_alveo_versal_vpd_wrapper (
     assign rresp = axil_if.rresp;
     assign axil_if.rready = rready;
 
-    xilinx_alveo_versal_card_info i_cache (.*);
+    axi4l_intf axil_cardinfo ();
+    axi4l_intf_controller_term i_cardinfo_idle (.axi4l_if(axil_cardinfo));
 
-    pci_vpd_card_info_intf consumer_if (.clk(clk));
-    pci_vpd_card_info_intf_cdc i_card_info_cdc (
-        .consumer_srst ( srst ),
+    xilinx_alveo_versal_cardinfo i_cache (.*);
+
+    xilinx_alveo_cardinfo_intf consumer_if (.clk(clk));
+    logic card_info_consumer_srst;
+    xilinx_alveo_cardinfo_intf_cdc i_card_info_cdc (
+        .consumer_srst ( card_info_consumer_srst ),
         .card_info_if_from_provider ( card_info_if ),
         .card_info_if_to_consumer ( consumer_if )
     );
@@ -83,20 +97,20 @@ module xilinx_alveo_versal_vpd_wrapper (
     );
 
     axi4l_intf host_if ();
-    axi4l_intf_from_signals i_host_idle (
+    axi4l_intf_from_signals i_host (
         .aclk ( cfg_clk ),
         .aresetn ( cfg_resetn ),
-        .awvalid ( 1'b0 ),
-        .awready (),
-        .awaddr ( 32'b0 ),
+        .awvalid ( host_awvalid ),
+        .awready ( host_awready ),
+        .awaddr ( host_awaddr ),
         .awprot ( 3'b0 ),
-        .wvalid ( 1'b0 ),
-        .wready (),
-        .wdata ( 32'b0 ),
-        .wstrb ( 4'b0 ),
-        .bvalid (),
-        .bready ( 1'b0 ),
-        .bresp (),
+        .wvalid ( host_wvalid ),
+        .wready ( host_wready ),
+        .wdata ( host_wdata ),
+        .wstrb ( host_wstrb ),
+        .bvalid ( host_bvalid ),
+        .bready ( host_bready ),
+        .bresp ( host_bresp ),
         .arvalid ( 1'b0 ),
         .arready (),
         .araddr ( 32'b0 ),
@@ -117,6 +131,7 @@ module xilinx_alveo_versal_vpd_wrapper (
         .ready,
         .cfg_ext_if,
         .axil_if ( host_if ),
+        .card_info_consumer_srst,
         .card_info_if ( consumer_if )
     );
 endmodule : xilinx_alveo_versal_vpd_wrapper

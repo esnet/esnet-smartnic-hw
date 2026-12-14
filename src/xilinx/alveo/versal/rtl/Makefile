@@ -30,7 +30,7 @@ SUBCOMPONENTS = \
     xilinx.qdma.rtl \
     xilinx.pci.rtl \
     xilinx.alveo.versal.regio.rtl \
-    pci.vpd.rtl@common \
+    xilinx.alveo.cardinfo.rtl \
     core.stub.regio.rtl
 
 EXT_LIBS =
