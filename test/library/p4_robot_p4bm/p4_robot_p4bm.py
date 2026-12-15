@@ -16,17 +16,12 @@ sys.path.insert(0, os.environ['XILINX_VIVADO'] + '/tps/lib/python3.8')
 from p4_robot import API as P4RobotAPI
 from p4bm_metadata import parse_metadata_file, write_metadata_file
 
-import bmpy_utils as utils
-
-from bm_runtime.standard import Standard
-from bm_runtime.standard.ttypes import *
-from runtime_CLI import load_json_config, parse_match_key, parse_param
-
 import runtime_CLI
 
 from scapy.data import DLT_EN10MB
 from scapy.utils import RawPcapWriter
 
+# Vivado 2026.1 and later ship the XSA service used by p4bm-vitisnet-cli.
 XSA_RUNTIME = find_spec("xsa_CLI") is not None
 if XSA_RUNTIME:
     from xsa_CLI import XsaVnp4API, load_json_xsa
@@ -89,8 +84,10 @@ class Library(P4RobotAPI):
                 )
                 runtime_CLI.load_json_config(self.standard, None)
             self.cli = api(pre_type, self.standard, self.mc, self.vitisnetp4)
-        except:
-            raise Exception("Failed to connect to p4bm simulator.  See p4bm-vitisnet.err.log for details.")
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to connect to p4bm simulator. See p4bm-vitisnet.err.txt for details."
+            ) from exc
 
     @keyword
     def p4_stop_server(self):
