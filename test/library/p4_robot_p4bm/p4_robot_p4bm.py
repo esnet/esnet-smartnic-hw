@@ -4,6 +4,7 @@ from robot.libraries.BuiltIn import BuiltIn
 
 from importlib.util import find_spec
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import os
 import subprocess
@@ -138,12 +139,17 @@ class Library(P4RobotAPI):
     def p4_run_traffic(self, pcap_path):
         self.vitisnetp4.run_traffic([pcap_path])
         if XSA_RUNTIME:
-            # XSA can leave a zero-packet capture without its global header
-            # until shutdown. Make it readable after the run_traffic RPC.
-            capture = Path(f"{pcap_path}_out.pcap")
-            with capture.open("r+b") as stream:
-                if not stream.read(1):
-                    RawPcapWriter(stream, linktype=DLT_EN10MB).write_header(None)
+            # XSA can return from run_traffic with the output PCAP header
+            # still buffered when every packet is dropped. A second traffic
+            # call flushes the previous capture so Robot can read it while
+            # the simulator is still running. The header-only input sends
+            # zero packets, and a separate prefix preserves the original
+            # output because XSA derives both PCAP paths from the prefix.
+            with TemporaryDirectory(prefix="p4bm-flush-") as scratch_dir:
+                flush_prefix = str(Path(scratch_dir) / "flush")
+                with RawPcapWriter(f"{flush_prefix}_in.pcap", linktype=DLT_EN10MB) as writer:
+                    writer.write_header(None)
+                self.vitisnetp4.run_traffic([flush_prefix])
 
     @keyword
     def p4_read_counter(self, counter_name, index):
