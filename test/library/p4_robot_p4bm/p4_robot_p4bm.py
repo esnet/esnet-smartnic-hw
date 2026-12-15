@@ -3,6 +3,7 @@ from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
 
 from importlib.util import find_spec
+from pathlib import Path
 
 import os
 import subprocess
@@ -22,6 +23,9 @@ from bm_runtime.standard.ttypes import *
 from runtime_CLI import load_json_config, parse_match_key, parse_param
 
 import runtime_CLI
+
+from scapy.data import DLT_EN10MB
+from scapy.utils import RawPcapWriter
 
 XSA_RUNTIME = find_spec("xsa_CLI") is not None
 if XSA_RUNTIME:
@@ -136,6 +140,13 @@ class Library(P4RobotAPI):
     @keyword
     def p4_run_traffic(self, pcap_path):
         self.vitisnetp4.run_traffic([pcap_path])
+        if XSA_RUNTIME:
+            # XSA can leave a zero-packet capture without its global header
+            # until shutdown. Make it readable after the run_traffic RPC.
+            capture = Path(f"{pcap_path}_out.pcap")
+            with capture.open("r+b") as stream:
+                if not stream.read(1):
+                    RawPcapWriter(stream, linktype=DLT_EN10MB).write_header(None)
 
     @keyword
     def p4_read_counter(self, counter_name, index):
