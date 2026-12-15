@@ -2,6 +2,10 @@ from robot.api.deco import keyword, library
 
 from robot.libraries.BuiltIn import BuiltIn
 
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import os
 import subprocess
 import time
@@ -13,18 +17,17 @@ sys.path.insert(0, os.environ['XILINX_VIVADO'] + '/tps/lib/python3.8')
 from p4_robot import API as P4RobotAPI
 from p4bm_metadata import parse_metadata_file, write_metadata_file
 
-import bmpy_utils as utils
+import runtime_CLI
 
-# p4bm runtime "standard"/base API
-from bm_runtime.standard import Standard
-from bm_runtime.standard.ttypes import *
+from scapy.data import DLT_EN10MB
+from scapy.utils import RawPcapWriter
 
-# p4bm runtime vitisnetp4 extensions API ("run_traffic" and "exit")
-from bm_vitisnetp4_runtime import BmVitisNetP4
-
-from runtime_CLI import load_json_config, parse_match_key, parse_param
-# p4bm runtime CLI interpreter with vitisnet extensions
-from bm_vitisnetp4_cli import BmVitisNetP4API
+# Vivado 2026.1 and later ship the XSA service used by p4bm-vitisnet-cli.
+XSA_RUNTIME = find_spec("xsa_CLI") is not None
+if XSA_RUNTIME:
+    from xsa_CLI import XsaVnp4API, load_json_xsa
+else:
+    from bm_vitisnetp4_cli import BmVitisNetP4API
 
 #---------------------------------------------------------------------------------------------------
 @library
@@ -66,30 +69,26 @@ class Library(P4RobotAPI):
             raise Exception("Failed to start p4bm simulator.  See p4bm-vitisnet.err.log for details.")
 
         try:
-            # See: .../tps/lib/python3.8/runtime_CLI.py
-            services = [("standard", Standard.Client)]
-            services += [(None, None)]  # What is this for??
+            api = XsaVnp4API if XSA_RUNTIME else BmVitisNetP4API
+            pre_type = runtime_CLI.PreType.none if XSA_RUNTIME else None
+            services = runtime_CLI.RuntimeAPI.get_thrift_services(pre_type)
+            services.extend(api.get_thrift_services())
 
-            # See: .../tps/lib/python3.8/bm_vitisnetp4_cli.py
-            services += [("bm_vitisnetp4", BmVitisNetP4.Client)]
-
-            standard_client, mc_client, bm_vitisnetp4_client = utils.thrift_connect(
-                '127.0.0.1',
-                9090,
-                2,
-                [
-                    ("standard", Standard.Client),
-                    (None, None),
-                    ("bm_vitisnetp4", BmVitisNetP4.Client)
-                ])
-            self.standard = standard_client
-            self.mc = mc_client
-            self.vitisnetp4 = bm_vitisnetp4_client
-
-            load_json_config(standard_client, None)
-            self.cli = BmVitisNetP4API(None, standard_client, mc_client, bm_vitisnetp4_client)
-        except:
-            raise Exception("Failed to connect to p4bm simulator.  See p4bm-vitisnet.err.log for details.")
+            if XSA_RUNTIME:
+                self.standard, self.mc, self.vitisnetp4 = runtime_CLI.thrift_connect(
+                    '127.0.0.1', 9090, services
+                )
+                runtime_CLI.load_json_config(self.standard, None, load_json_xsa)
+            else:
+                self.standard, self.mc, self.vitisnetp4 = runtime_CLI.thrift_connect(
+                    '127.0.0.1', 9090, 2, services
+                )
+                runtime_CLI.load_json_config(self.standard, None)
+            self.cli = api(pre_type, self.standard, self.mc, self.vitisnetp4)
+        except Exception as exc:
+            raise RuntimeError(
+                "Failed to connect to p4bm simulator. See p4bm-vitisnet.err.txt for details."
+            ) from exc
 
     @keyword
     def p4_stop_server(self):
@@ -139,6 +138,18 @@ class Library(P4RobotAPI):
     @keyword
     def p4_run_traffic(self, pcap_path):
         self.vitisnetp4.run_traffic([pcap_path])
+        if XSA_RUNTIME:
+            # XSA can return from run_traffic with the output PCAP header
+            # still buffered when every packet is dropped. A second traffic
+            # call flushes the previous capture so Robot can read it while
+            # the simulator is still running. The header-only input sends
+            # zero packets, and a separate prefix preserves the original
+            # output because XSA derives both PCAP paths from the prefix.
+            with TemporaryDirectory(prefix="p4bm-flush-") as scratch_dir:
+                flush_prefix = str(Path(scratch_dir) / "flush")
+                with RawPcapWriter(f"{flush_prefix}_in.pcap", linktype=DLT_EN10MB) as writer:
+                    writer.write_header(None)
+                self.vitisnetp4.run_traffic([flush_prefix])
 
     @keyword
     def p4_read_counter(self, counter_name, index):
